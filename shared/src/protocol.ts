@@ -24,10 +24,14 @@ export interface InputCmd {
   pitch: number;
 }
 
+/** Saqr (الصقور) = attackers, Aqrab (العقارب) = defenders. */
+export type Team = 'saqr' | 'aqrab';
+
 export interface PlayerSnapshot {
   id: string;
   name: string;
   color: number;
+  team: Team;
   x: number;
   y: number;
   z: number;

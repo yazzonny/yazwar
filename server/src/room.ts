@@ -11,12 +11,14 @@ import {
   type PlayerSnapshot,
   type ServerMsg,
   type SnapshotMsg,
+  type Team,
 } from '@yazwar/shared';
 
 export interface Player {
   id: string;
   name: string;
   color: number;
+  team: Team;
   socket: WebSocket;
   move: MoveState;
   yaw: number;
@@ -70,10 +72,15 @@ export class Room {
     const id = `p${this.nextId++}`;
     const n = this.players.size;
     const angle = n * 1.1;
+    // Temporary auto-balance until the lobby team picker (phase 3).
+    let saqr = 0;
+    for (const o of this.players.values()) if (o.team === 'saqr') saqr++;
+    const team: Team = saqr <= this.players.size - saqr ? 'saqr' : 'aqrab';
     const p: Player = {
       id,
       name: sanitizeName(name) || `Player ${this.nextId - 1}`,
       color: color & 0xffffff,
+      team,
       socket,
       move: createMoveState(Math.cos(angle) * 4, Math.sin(angle) * 4),
       yaw: 0,
@@ -125,6 +132,7 @@ export class Room {
         id: p.id,
         name: p.name,
         color: p.color,
+        team: p.team,
         x: round3(p.move.x),
         y: round3(p.move.y),
         z: round3(p.move.z),

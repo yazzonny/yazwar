@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { INTERP_DELAY_MS, PLAYER_HEIGHT, type PlayerSnapshot } from '@yazwar/shared';
+import { INTERP_DELAY_MS, PLAYER_HEIGHT, type PlayerSnapshot, type Team } from '@yazwar/shared';
+import { CharacterModel } from './models/character';
 
 interface Sample {
   time: number;
@@ -9,31 +10,25 @@ interface Sample {
   yaw: number;
 }
 
-/** A remote player rendered as a coloured cube with a name tag, interpolated between snapshots. */
+export const TEAM_COLORS: Record<Team, string> = { saqr: '#e8a33d', aqrab: '#4fa8f0' };
+
+/** A remote player rendered as their team character with a name tag, interpolated between snapshots. */
 class RemotePlayer {
   readonly group = new THREE.Group();
   private samples: Sample[] = [];
-  private body: THREE.Mesh;
+  private model: CharacterModel;
+  private lastX = 0;
+  private lastZ = 0;
+  private speed = 0;
 
   constructor(
     readonly id: string,
     public name: string,
-    color: number,
+    readonly team: Team,
   ) {
-    this.body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.8, PLAYER_HEIGHT, 0.8),
-      new THREE.MeshLambertMaterial({ color, flatShading: true }),
-    );
-    this.body.position.y = PLAYER_HEIGHT / 2;
-    this.group.add(this.body);
-    // "visor" so you can tell which way they face
-    const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.18, 0.1),
-      new THREE.MeshBasicMaterial({ color: 0x111111 }),
-    );
-    visor.position.set(0, 1.55, -0.42);
-    this.group.add(visor);
-    this.group.add(makeNameTag(name));
+    this.model = new CharacterModel(team);
+    this.group.add(this.model.root);
+    this.group.add(makeNameTag(name, TEAM_COLORS[team]));
   }
 
   push(s: PlayerSnapshot, time: number): void {
@@ -63,13 +58,23 @@ class RemotePlayer {
     this.group.rotation.y = lerpAngle(a.yaw, b.yaw, t);
   }
 
+  animate(dt: number): void {
+    const p = this.group.position;
+    if (dt > 0) {
+      const v = Math.hypot(p.x - this.lastX, p.z - this.lastZ) / dt;
+      this.speed += (Math.min(v, 8) - this.speed) * Math.min(1, dt * 10);
+    }
+    this.lastX = p.x;
+    this.lastZ = p.z;
+    this.model.animate(this.speed, dt);
+  }
+
   dispose(): void {
     this.group.traverse((o) => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
-        o.geometry.dispose();
-        const m = o.material as THREE.Material & { map?: THREE.Texture | null };
-        m.map?.dispose();
-        m.dispose();
+      // Character meshes share cached geometry/materials; only the name tag owns its resources.
+      if (o instanceof THREE.Sprite) {
+        o.material.map?.dispose();
+        o.material.dispose();
       }
     });
   }
@@ -82,14 +87,14 @@ function lerpAngle(a: number, b: number, t: number): number {
   return a + d * t;
 }
 
-function makeNameTag(name: string): THREE.Sprite {
+function makeNameTag(name: string, color: string): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 64;
   const g = c.getContext('2d') as CanvasRenderingContext2D;
   g.fillStyle = 'rgba(0,0,0,0.55)';
   g.fillRect(0, 8, 256, 48);
-  g.fillStyle = '#fff';
+  g.fillStyle = color;
   g.font = 'bold 30px system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -121,7 +126,7 @@ export class RemotePlayers {
       seen.add(p.id);
       let rp = this.map.get(p.id);
       if (!rp) {
-        rp = new RemotePlayer(p.id, p.name, p.color);
+        rp = new RemotePlayer(p.id, p.name, p.team);
         this.map.set(p.id, rp);
         this.scene.add(rp.group);
       }
@@ -136,10 +141,13 @@ export class RemotePlayers {
     }
   }
 
-  update(): void {
+  update(dt: number): void {
     if (this.clockOffset === null) return;
     const renderTime = Date.now() + this.clockOffset - INTERP_DELAY_MS;
-    for (const rp of this.map.values()) rp.update(renderTime);
+    for (const rp of this.map.values()) {
+      rp.update(renderTime);
+      rp.animate(dt);
+    }
   }
 
   ids(): string[] {
