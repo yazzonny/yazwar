@@ -16,7 +16,7 @@ const floor = box(-50, -1, -50, 50, 0, 50);
 
 function walk(world: CollisionWorld, buttons: number, steps: number, x = 0, z = 0, y = 0) {
   const s = createMoveState(x, z, y);
-  for (let i = 0; i < steps; i++) stepMovement(s, { seq: i, buttons, yaw: 0, pitch: 0 }, INPUT_DT, world);
+  for (let i = 0; i < steps; i++) stepMovement(s, { seq: i, buttons, yaw: 0, pitch: 0, slot: 0 }, INPUT_DT, world);
   return s;
 }
 
@@ -52,7 +52,7 @@ describe('collision movement', () => {
     const s = createMoveState(0, 0.5);
     for (let i = 0; i < 90; i++) {
       const buttons = Btn.Forward | (i === 5 ? Btn.Jump : 0);
-      stepMovement(s, { seq: i, buttons, yaw: 0, pitch: 0 }, INPUT_DT, world);
+      stepMovement(s, { seq: i, buttons, yaw: 0, pitch: 0, slot: 0 }, INPUT_DT, world);
       if (s.z < -2) break;
     }
     expect(s.y).toBeCloseTo(0.9, 3);
@@ -65,7 +65,7 @@ describe('collision movement', () => {
     for (let i = 0; i < 60; i++) {
       stepMovement(
         s,
-        { seq: i, buttons: i === 0 ? Btn.Jump : 0, yaw: 0, pitch: 0 },
+        { seq: i, buttons: i === 0 ? Btn.Jump : 0, yaw: 0, pitch: 0, slot: 0 },
         INPUT_DT,
         new CollisionWorld([floor, ceiling]),
       );

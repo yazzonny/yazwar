@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { WeaponId } from '@yazwar/shared';
 import { box, cyl, group, mat } from './kit';
 
 /**
@@ -6,13 +7,55 @@ import { box, cyl, group, mat } from './kit';
  * Convention: origin at the pistol grip, barrel points toward -Z, top is +Y. Units are metres.
  * Other weapons from the design doc are added in phase 5.
  */
-export type WeaponModelId = 'raad' | 'sahm' | 'nasr' | 'gnat' | 'rumman' | 'dabab' | 'barq';
+export type WeaponModelId =
+  | 'raad'
+  | 'sahm'
+  | 'nasr'
+  | 'gnat'
+  | 'sparrow'
+  | 'khanjar'
+  | 'rumman'
+  | 'dabab'
+  | 'barq';
+
+/** Model used for each gameplay weapon (some share a model until phase 5 adds their own). */
+export function modelFor(id: WeaponId): WeaponModelId {
+  switch (id) {
+    case 'khanjar':
+      return 'khanjar';
+    case 'sparrow':
+    case 'hornet':
+    case 'mamba':
+      return 'sparrow';
+    case 'gnat':
+    case 'wasp':
+      return 'gnat';
+    case 'sahm':
+      return 'sahm';
+    case 'nasr':
+    case 'heron':
+      return 'nasr';
+    default:
+      return 'raad';
+  }
+}
+
+/** Muzzle tip in model space, for flashes and tracers. */
+export const MUZZLE: Partial<Record<WeaponModelId, [number, number, number]>> = {
+  raad: [0, 0.035, -0.83],
+  sahm: [0, 0.045, -0.81],
+  nasr: [0, 0.06, -1.1],
+  gnat: [0, 0.04, -0.29],
+  sparrow: [0, 0.045, -0.2],
+};
 
 export const WEAPON_MODEL_INFO: Record<WeaponModelId, { en: string; ar: string; kind: string }> = {
   raad: { en: 'Raad', ar: 'رعد', kind: 'Rifle' },
   sahm: { en: 'Sahm', ar: 'سهم', kind: 'Rifle' },
   nasr: { en: 'Nasr', ar: 'نسر', kind: 'Sniper' },
   gnat: { en: 'Gnat', ar: 'نات', kind: 'SMG' },
+  sparrow: { en: 'Sparrow', ar: 'عصفور', kind: 'Pistol' },
+  khanjar: { en: 'Khanjar', ar: 'خنجر', kind: 'Knife' },
   rumman: { en: 'Rumman', ar: 'رمّان', kind: 'Frag grenade' },
   dabab: { en: 'Dabab', ar: 'ضباب', kind: 'Smoke grenade' },
   barq: { en: 'Barq', ar: 'برق', kind: 'Flash grenade' },
@@ -38,6 +81,12 @@ export function buildWeapon(id: WeaponModelId): THREE.Group {
       break;
     case 'gnat':
       buildGnat(g);
+      break;
+    case 'sparrow':
+      buildSparrow(g);
+      break;
+    case 'khanjar':
+      buildKhanjar(g);
       break;
     case 'rumman':
       buildRumman(g);
@@ -141,6 +190,32 @@ function buildGnat(g: THREE.Group): void {
   box(g, 0.03, 0.13, 0.04, mat(0x2a2b2e), 0, -0.18, 0.055, 0.2); // long magazine
   box(g, 0.012, 0.035, 0.22, DARK, 0.032, 0.03, 0.14); // folded stock arm
   box(g, 0.02, 0.07, 0.02, DARK, 0.032, 0.0, 0.25); // stock pad
+}
+
+/** Sparrow: dark polymer service pistol. */
+function buildSparrow(g: THREE.Group): void {
+  const slide = mat(0x2a2c30, { shiny: true });
+  const frame = mat(0x1d1f22);
+  box(g, 0.032, 0.035, 0.19, slide, 0, 0.045, -0.07); // slide
+  for (let i = 0; i < 5; i++) box(g, 0.034, 0.025, 0.004, DARK, 0, 0.045, 0.0 + i * 0.008); // serrations
+  box(g, 0.03, 0.025, 0.15, frame, 0, 0.015, -0.06); // frame
+  cyl(g, 0.007, 0.02, STEEL, 0, 0.045, -0.17); // barrel tip
+  box(g, 0.03, 0.11, 0.045, frame, 0, -0.045, 0.0, 0.25); // grip
+  box(g, 0.026, 0.02, 0.05, DARK, 0, -0.105, 0.015, 0.25); // mag base
+  box(g, 0.008, 0.035, 0.04, DARK, 0, -0.005, -0.04); // trigger guard
+  box(g, 0.008, 0.012, 0.012, DARK, 0, 0.068, -0.15); // front sight
+  box(g, 0.022, 0.012, 0.012, DARK, 0, 0.068, 0.01); // rear sight
+}
+
+/** Khanjar: curved dagger with a dark grip and brass guard. */
+function buildKhanjar(g: THREE.Group): void {
+  const blade = mat(0xc9ced4, { shiny: true });
+  box(g, 0.025, 0.035, 0.11, mat(0x3a2418), 0, 0, 0.0); // grip
+  box(g, 0.03, 0.04, 0.012, mat(0xb08a3a, { shiny: true }), 0, 0, -0.06); // guard
+  box(g, 0.006, 0.032, 0.1, blade, 0, 0.002, -0.115); // blade base
+  box(g, 0.005, 0.026, 0.08, blade, 0, 0.012, -0.2, 0.25); // blade curve
+  box(g, 0.004, 0.016, 0.05, blade, 0, 0.03, -0.255, 0.55); // tip
+  box(g, 0.028, 0.03, 0.02, mat(0xb08a3a, { shiny: true }), 0, 0, 0.06); // pommel
 }
 
 /** Rumman: olive frag grenade (rounded body, spoon, pin ring). */

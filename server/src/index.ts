@@ -20,6 +20,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST = resolve(process.env.CLIENT_DIST ?? join(here, '..', '..', 'client', 'dist'));
 
 const rooms = new Map<string, Room>();
+/** Enables test-only messages (teleport). Never set this in production. */
+const DEBUG = process.env.YAZWAR_DEBUG === '1';
 
 function makeRoomCode(): string {
   for (;;) {
@@ -129,7 +131,10 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'input':
-        if (room && player) room.queueInputs(player, msg.cmds);
+        if (room && player) room.queueInputs(player, msg.cmds, msg.vt);
+        break;
+      case 'tp':
+        if (DEBUG && room && player) room.teleport(player, msg.x, msg.y, msg.z, msg.yaw);
         break;
       case 'ping':
         send(ws, { t: 'pong', time: msg.time });

@@ -22,17 +22,7 @@ body {
   inset: 0;
   pointer-events: none;
 }
-#crosshair {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
-  background: #7cff6b;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px #000a;
-}
+
 #info {
   position: absolute;
   top: 12px;
@@ -105,4 +95,240 @@ body {
   color: #f3e6c8;
   text-shadow: 0 1px 3px #000;
   letter-spacing: 0.5px;
+}
+
+/* ---------- combat HUD ---------- */
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  --gap: 6px;
+  --len: 7px;
+}
+#crosshair i {
+  position: absolute;
+  background: #7cff6b;
+  box-shadow: 0 0 0 1px #000a;
+}
+#crosshair .t,
+#crosshair .b {
+  width: 2px;
+  height: var(--len);
+  left: -1px;
+}
+#crosshair .t {
+  bottom: var(--gap);
+}
+#crosshair .b {
+  top: var(--gap);
+}
+#crosshair .l,
+#crosshair .r {
+  height: 2px;
+  width: var(--len);
+  top: -1px;
+}
+#crosshair .l {
+  right: var(--gap);
+}
+#crosshair .r {
+  left: var(--gap);
+}
+#crosshair b {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  left: -1px;
+  top: -1px;
+  background: #7cff6b;
+}
+#crosshair.hidden {
+  display: none;
+}
+#hitmarker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+#hitmarker.on {
+  opacity: 1;
+  transition: none;
+}
+#hitmarker i {
+  position: absolute;
+  width: 2px;
+  height: 9px;
+  background: #fff;
+  left: -1px;
+  top: -4.5px;
+}
+#hitmarker i:nth-child(1) {
+  transform: rotate(45deg) translateY(-11px);
+}
+#hitmarker i:nth-child(2) {
+  transform: rotate(135deg) translateY(-11px);
+}
+#hitmarker i:nth-child(3) {
+  transform: rotate(225deg) translateY(-11px);
+}
+#hitmarker i:nth-child(4) {
+  transform: rotate(315deg) translateY(-11px);
+}
+#hitmarker.kill i {
+  background: #ff4b3d;
+  height: 12px;
+}
+#damage-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(200, 0, 0, 0.55) 100%);
+  opacity: 0;
+}
+#dmg-dirs {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+#dmg-dirs .arc {
+  position: absolute;
+  width: 90px;
+  height: 18px;
+  left: -45px;
+  top: -9px;
+  background: radial-gradient(ellipse at center, rgba(255, 40, 30, 0.9), rgba(255, 40, 30, 0) 70%);
+  transition: opacity 0.9s;
+}
+#killfeed {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  font-size: 14px;
+}
+#killfeed .row {
+  background: #000a;
+  padding: 3px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+#killfeed .row.mine {
+  border: 1px solid #ff4b3d;
+}
+#killfeed .wpn {
+  color: #ddd;
+  margin: 0 8px;
+  font-size: 12px;
+}
+#killfeed .hs {
+  color: #ffd24b;
+  font-size: 11px;
+  margin-inline-end: 8px;
+}
+#vitals {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  display: flex;
+  gap: 18px;
+}
+.stat {
+  font-size: 34px;
+  font-weight: 800;
+  color: #f1f1f1;
+  text-shadow: 0 2px 4px #000;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stat .icon {
+  font-size: 24px;
+  color: #e8a33d;
+}
+.stat.low {
+  color: #ff5444;
+}
+.stat.armor .icon {
+  color: #4fa8f0;
+}
+#ammo-box {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  text-align: right;
+  font-size: 34px;
+  font-weight: 800;
+  text-shadow: 0 2px 4px #000;
+}
+#ammo-box .sep {
+  opacity: 0.5;
+  margin: 0 4px;
+}
+#ammo-res {
+  font-size: 22px;
+  opacity: 0.8;
+}
+#ammo-mag.low {
+  color: #ff5444;
+}
+#weapon-name {
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+#weapon-mode {
+  font-size: 12px;
+  opacity: 0.7;
+}
+#death {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(transparent 30%, #300a 100%);
+  text-shadow: 0 2px 6px #000;
+}
+#death.on {
+  display: flex;
+}
+#death .title {
+  font-size: 46px;
+  font-weight: 900;
+  color: #ff5444;
+}
+#death-by {
+  font-size: 20px;
+  margin-top: 6px;
+}
+#death-timer {
+  margin-top: 10px;
+  opacity: 0.8;
+}
+#scope {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+#scope.on {
+  display: block;
+}
+#scope .lens {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 92vmin;
+  height: 92vmin;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 200vmax #000;
+  background:
+    linear-gradient(#000, #000) center / 100% 1px no-repeat,
+    linear-gradient(#000, #000) center / 1px 100% no-repeat,
+    radial-gradient(transparent 62%, rgba(0, 0, 0, 0.6) 100%);
 }

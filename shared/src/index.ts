@@ -3,3 +3,8 @@ export * from './protocol.js';
 export * from './movement.js';
 export * from './collision.js';
 export * from './maps/index.js';
+export * from './weapons.js';
+export * from './combat.js';
+export * from './rng.js';
+export * from './hitscan.js';
+export * from './damage.js';

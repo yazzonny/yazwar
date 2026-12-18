@@ -11,7 +11,7 @@ import {
   shemaghTexture,
   texMat,
 } from './kit';
-import { buildWeapon, type WeaponModelId } from './weapons';
+import { MUZZLE, buildWeapon, type WeaponModelId } from './weapons';
 
 /**
  * Low-poly team characters. Origin at the feet, facing -Z, about 1.8 m tall.
@@ -41,6 +41,13 @@ export class CharacterModel {
   private torso: THREE.Group;
   private phase = 0;
   private weapon: THREE.Group | null = null;
+  private weaponId: WeaponModelId | null = null;
+  private crouchT = 0;
+  private deadT = 0;
+  private dead = false;
+  private kick = 0;
+  /** Muzzle tip, follows the weapon. */
+  readonly muzzle = new THREE.Object3D();
 
   constructor(readonly team: Team) {
     const pal: Palette =
@@ -75,21 +82,58 @@ export class CharacterModel {
   }
 
   setWeapon(id: WeaponModelId | null): void {
+    if (id === this.weaponId && this.weapon) return;
+    this.weaponId = id;
     if (this.weapon) this.weaponMount.remove(this.weapon);
     this.weapon = id ? buildWeapon(id) : null;
-    if (this.weapon) this.weaponMount.add(this.weapon);
+    if (this.weapon) {
+      this.weaponMount.add(this.weapon);
+      const m = id ? MUZZLE[id] : undefined;
+      this.muzzle.position.set(m?.[0] ?? 0, m?.[1] ?? 0, m?.[2] ?? -0.3);
+      this.weapon.add(this.muzzle);
+    }
+  }
+
+  setCrouch(on: boolean): void {
+    this.crouchTarget = on ? 1 : 0;
+  }
+  private crouchTarget = 0;
+
+  setDead(on: boolean): void {
+    if (on && !this.dead) this.deadT = 0;
+    this.dead = on;
+    if (!on) {
+      this.root.rotation.x = 0;
+      this.root.position.y = 0;
+    }
+  }
+
+  /** Small recoil kick on the torso when this character fires. */
+  fireKick(): void {
+    this.kick = 1;
   }
 
   /** Advance walk cycle. `speed` in m/s, `crouch` 0..1. */
   animate(speed: number, dt: number): void {
+    this.crouchT += (this.crouchTarget - this.crouchT) * Math.min(1, dt * 12);
+    const c = this.crouchT;
     const amount = Math.min(speed / 5.4, 1);
     this.phase += dt * (4 + speed * 1.6);
-    const swing = Math.sin(this.phase) * 0.6 * amount;
-    this.legL.pivot.rotation.x = swing;
-    this.legR.pivot.rotation.x = -swing;
-    this.legL.lower.rotation.x = Math.max(0, -Math.sin(this.phase)) * 0.7 * amount;
-    this.legR.lower.rotation.x = Math.max(0, Math.sin(this.phase)) * 0.7 * amount;
+    const swing = Math.sin(this.phase) * 0.6 * amount * (1 - c * 0.6);
+    // knees bend backwards; crouching folds thigh forward and shin back
+    this.legL.pivot.rotation.x = swing + c * 1.1;
+    this.legR.pivot.rotation.x = -swing + c * 1.1;
+    this.legL.lower.rotation.x = -Math.max(0, -Math.sin(this.phase)) * 0.7 * amount - c * 2.0;
+    this.legR.lower.rotation.x = -Math.max(0, Math.sin(this.phase)) * 0.7 * amount - c * 2.0;
+    this.kick = Math.max(0, this.kick - dt * 8);
     this.torso.position.y = 1.0 + Math.abs(Math.cos(this.phase)) * 0.03 * amount;
+    this.torso.rotation.x = this.kick * 0.06 + c * 0.15;
+    if (this.dead) {
+      this.deadT = Math.min(1, this.deadT + dt * 2.5);
+      const e = 1 - (1 - this.deadT) * (1 - this.deadT);
+      this.root.rotation.x = -e * (Math.PI / 2 - 0.08);
+      this.root.position.y = -c * 0.43 + e * 0.12;
+    } else this.root.position.y = -c * 0.43;
   }
 
   /** Two-handed low-ready hold, rifle angled across the chest like the reference art. */

@@ -11,7 +11,26 @@
     <canvas id="game"></canvas>
     <div id="showcase-ui"></div>
     <div id="hud">
-      <div id="crosshair"></div>
+      <div id="scope"><div class="lens"></div></div>
+      <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><b></b></div>
+      <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+      <div id="damage-flash"></div>
+      <div id="dmg-dirs"></div>
+      <div id="killfeed" dir="rtl"></div>
+      <div id="vitals" dir="ltr">
+        <div class="stat"><span class="icon">✚</span><span id="hp">100</span></div>
+        <div class="stat armor"><span class="icon">⛨</span><span id="armor">0</span></div>
+      </div>
+      <div id="ammo-box" dir="ltr">
+        <div id="weapon-name">…</div>
+        <div><span id="ammo-mag">30</span><span class="sep">/</span><span id="ammo-res">90</span></div>
+        <div id="weapon-mode"></div>
+      </div>
+      <div id="death">
+        <div class="title">سقطت!</div>
+        <div id="death-by"></div>
+        <div id="death-timer"></div>
+      </div>
       <div id="location"></div>
       <div id="info" dir="ltr">
         <div><b>YAZWAR</b> · <span id="map-name">…</span></div>
@@ -28,6 +47,9 @@
         <p id="status">جاري الاتصال بالسيرفر…</p>
         <p class="dim">اضغط هنا للعب · Click to play</p>
         <p class="dim small">WASD حركة · Space قفز · Ctrl انحناء · Shift مشي · Esc لإظهار الفأرة</p>
+        <p class="dim small">
+          زر الفأرة الأيسر إطلاق · الأيمن تصويب/وضع الرشقات · R تذخير · 1 2 3 الأسلحة · Q السلاح السابق · عجلة الفأرة
+        </p>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

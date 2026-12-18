@@ -41,7 +41,7 @@ await b.evaluate(() => {
 await b.evaluate(() => window.__yazwarTestHold?.('KeyW', true));
 await b.waitForTimeout(1500);
 await b.evaluate(() => window.__yazwarTestHold?.('KeyW', false));
-await b.waitForTimeout(800);
+await b.waitForTimeout(1500);
 const after = await a.evaluate((id) => window.__yazwar.remotePositions()[id], bId);
 const bSelf = await b.evaluate(() => window.__yazwar.self());
 const moved = Math.hypot(after.x - before.x, after.z - before.z);

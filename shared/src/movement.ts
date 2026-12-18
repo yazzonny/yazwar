@@ -1,4 +1,4 @@
-import { CROUCH_SPEED, PLAYER_HEIGHT, PLAYER_RADIUS, RUN_SPEED, WALK_SPEED } from './constants.js';
+import { CROUCH_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_HEIGHT, PLAYER_RADIUS, RUN_SPEED, WALK_SPEED } from './constants.js';
 import type { CollisionWorld } from './collision.js';
 import { Btn, type InputCmd } from './protocol.js';
 
@@ -11,6 +11,13 @@ export interface MoveState {
   vy: number;
   vz: number;
   onGround: boolean;
+  /** Crouched: shorter collision box and slower. */
+  crouch: boolean;
+}
+
+/** Current collision height of a player. */
+export function bodyHeight(s: MoveState): number {
+  return s.crouch ? PLAYER_CROUCH_HEIGHT : PLAYER_HEIGHT;
 }
 
 export const GRAVITY = 20;
@@ -27,15 +34,27 @@ export const STEP_HEIGHT = 0.45;
 const SKIN = 0.001;
 
 export function createMoveState(x = 0, z = 0, y = 0): MoveState {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: true };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: true, crouch: false };
 }
 
 /**
  * Advance one fixed step. Forward is -Z when yaw = 0 (Three.js convention).
  * Pure function of (state, cmd, dt) so client and server agree.
  */
-export function stepMovement(s: MoveState, cmd: InputCmd, dt: number, world?: CollisionWorld): void {
+export function stepMovement(
+  s: MoveState,
+  cmd: InputCmd,
+  dt: number,
+  world?: CollisionWorld,
+  speedMul = 1,
+): void {
   const b = cmd.buttons;
+  if (b & Btn.Crouch) s.crouch = true;
+  else if (s.crouch) {
+    // stand up only if there is head room
+    const blocked = world?.overlaps(s.x - R, s.y + 0.01, s.z - R, s.x + R, s.y + H, s.z + R) ?? false;
+    if (!blocked) s.crouch = false;
+  }
   let fx = 0;
   let fz = 0;
   if (b & Btn.Forward) fz -= 1;
@@ -54,7 +73,7 @@ export function stepMovement(s: MoveState, cmd: InputCmd, dt: number, world?: Co
     wz /= len;
   }
 
-  const maxSpeed = b & Btn.Crouch ? CROUCH_SPEED : b & Btn.Walk ? WALK_SPEED : RUN_SPEED;
+  const maxSpeed = (s.crouch ? CROUCH_SPEED : b & Btn.Walk ? WALK_SPEED : RUN_SPEED) * speedMul;
 
   if (s.onGround) {
     // friction
@@ -79,9 +98,9 @@ export function stepMovement(s: MoveState, cmd: InputCmd, dt: number, world?: Co
   if (h > maxSpeed && s.onGround) {
     s.vx *= maxSpeed / h;
     s.vz *= maxSpeed / h;
-  } else if (h > RUN_SPEED) {
-    s.vx *= RUN_SPEED / h;
-    s.vz *= RUN_SPEED / h;
+  } else if (h > RUN_SPEED * speedMul) {
+    s.vx *= (RUN_SPEED * speedMul) / h;
+    s.vz *= (RUN_SPEED * speedMul) / h;
   }
 
   if (!s.onGround) s.vy -= GRAVITY * dt;
@@ -123,11 +142,12 @@ const H = PLAYER_HEIGHT;
 /** Move axis by axis against the box world, with step-up for stairs and snap-down when walking off steps. */
 function integrateWithWorld(s: MoveState, dt: number, w: CollisionWorld): void {
   const wasGround = s.onGround;
+  const H = bodyHeight(s);
 
   // ---- horizontal X ----
-  moveHorizontal(s, w, s.vx * dt, 0, wasGround);
+  moveHorizontal(s, w, s.vx * dt, 0, wasGround, H);
   // ---- horizontal Z ----
-  moveHorizontal(s, w, 0, s.vz * dt, wasGround);
+  moveHorizontal(s, w, 0, s.vz * dt, wasGround, H);
 
   // ---- vertical ----
   const dy = s.vy * dt;
@@ -166,7 +186,7 @@ function integrateWithWorld(s: MoveState, dt: number, w: CollisionWorld): void {
   }
 }
 
-function moveHorizontal(s: MoveState, w: CollisionWorld, dx: number, dz: number, canStep: boolean): void {
+function moveHorizontal(s: MoveState, w: CollisionWorld, dx: number, dz: number, canStep: boolean, H: number): void {
   if (dx === 0 && dz === 0) return;
   const nx = s.x + dx;
   const nz = s.z + dz;

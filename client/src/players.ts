@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { INTERP_DELAY_MS, PLAYER_HEIGHT, type PlayerSnapshot, type Team } from '@yazwar/shared';
+import { INTERP_DELAY_MS, PLAYER_HEIGHT, type PlayerSnapshot, type Team, type WeaponId } from '@yazwar/shared';
 import { CharacterModel } from './models/character';
+import { modelFor } from './models/weapons';
 
 interface Sample {
   time: number;
@@ -13,13 +14,21 @@ interface Sample {
 export const TEAM_COLORS: Record<Team, string> = { saqr: '#e8a33d', aqrab: '#4fa8f0' };
 
 /** A remote player rendered as their team character with a name tag, interpolated between snapshots. */
-class RemotePlayer {
+export class RemotePlayer {
   readonly group = new THREE.Group();
   private samples: Sample[] = [];
-  private model: CharacterModel;
+  readonly model: CharacterModel;
+  private tag: THREE.Sprite;
   private lastX = 0;
   private lastZ = 0;
-  private speed = 0;
+  speed = 0;
+  crouch = false;
+  alive = true;
+  weapon: WeaponId = 'raad';
+  /** Distance walked since the last footstep sound. */
+  stepAcc = 0;
+  /** Numeric id for client-side hit tracing. */
+  readonly num: number;
 
   constructor(
     readonly id: string,
@@ -28,12 +37,26 @@ class RemotePlayer {
   ) {
     this.model = new CharacterModel(team);
     this.group.add(this.model.root);
-    this.group.add(makeNameTag(name, TEAM_COLORS[team]));
+    this.tag = makeNameTag(name, TEAM_COLORS[team]);
+    this.group.add(this.tag);
+    this.num = ++numCounter;
   }
 
   push(s: PlayerSnapshot, time: number): void {
     this.samples.push({ time, x: s.x, y: s.y, z: s.z, yaw: s.yaw });
     if (this.samples.length > 30) this.samples.shift();
+    if (s.weapon !== this.weapon) {
+      this.weapon = s.weapon;
+      this.model.setWeapon(modelFor(s.weapon));
+    }
+    this.crouch = s.crouch;
+    this.model.setCrouch(s.crouch);
+    if (s.alive !== this.alive) {
+      this.alive = s.alive;
+      this.model.setDead(!s.alive);
+      this.tag.visible = s.alive;
+      if (s.alive) this.samples = [this.samples[this.samples.length - 1]]; // respawn: no sliding across the map
+    }
   }
 
   update(renderTime: number): void {
@@ -79,6 +102,8 @@ class RemotePlayer {
     });
   }
 }
+
+let numCounter = 0;
 
 function lerpAngle(a: number, b: number, t: number): number {
   let d = b - a;
@@ -148,6 +173,19 @@ export class RemotePlayers {
       rp.update(renderTime);
       rp.animate(dt);
     }
+  }
+
+  get(id: string): RemotePlayer | undefined {
+    return this.map.get(id);
+  }
+
+  all(): IterableIterator<RemotePlayer> {
+    return this.map.values();
+  }
+
+  /** Server clock estimate (ms) of the world being displayed. */
+  viewTime(): number | undefined {
+    return this.clockOffset === null ? undefined : Date.now() + this.clockOffset - INTERP_DELAY_MS;
   }
 
   ids(): string[] {

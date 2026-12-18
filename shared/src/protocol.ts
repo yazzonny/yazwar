@@ -1,4 +1,7 @@
 /** Network message types exchanged between client and server (JSON over WebSocket). */
+import type { WeaponState } from './combat.js';
+import type { HitPart, Impact, P3 } from './hitscan.js';
+import type { WeaponId } from './weapons.js';
 
 /** Bit flags for buttons held in an input command. */
 export const Btn = {
@@ -10,7 +13,13 @@ export const Btn = {
   Crouch: 1 << 5,
   Walk: 1 << 6,
   Fire: 1 << 7,
+  Reload: 1 << 8,
+  /** Secondary action: scope (snipers) or burst toggle. */
+  Alt: 1 << 9,
 } as const;
+
+/** Weapon slot numbers used in input commands (0 = keep current). */
+export const SlotKey = { None: 0, Primary: 1, Secondary: 2, Melee: 3 } as const;
 
 /** One fixed-step input command (INPUT_DT seconds long). */
 export interface InputCmd {
@@ -22,6 +31,8 @@ export interface InputCmd {
   yaw: number;
   /** View pitch in radians. */
   pitch: number;
+  /** Requested weapon slot (SlotKey), 0 = no change. */
+  slot: number;
 }
 
 /** Saqr (الصقور) = attackers, Aqrab (العقارب) = defenders. */
@@ -41,8 +52,27 @@ export interface PlayerSnapshot {
   yaw: number;
   pitch: number;
   onGround: boolean;
+  crouch: boolean;
+  alive: boolean;
+  hp: number;
+  weapon: WeaponId;
+  kills: number;
+  deaths: number;
+  /** Training dummy (no human). */
+  bot: boolean;
   /** Last input sequence the server applied for this player. */
   ack: number;
+}
+
+/** Private state sent only to its owner. `weapons` is the state after input `ack`, for reconciliation. */
+export interface YouState {
+  hp: number;
+  armor: number;
+  helmet: boolean;
+  alive: boolean;
+  /** Seconds until respawn while dead. */
+  respawn: number;
+  weapons: WeaponState;
 }
 
 // ---------- Client -> Server ----------
@@ -58,12 +88,22 @@ export interface JoinMsg {
 export interface InputMsg {
   t: 'input';
   cmds: InputCmd[];
+  /** Server time (ms) of the world the client is looking at; used to rewind targets for hits. */
+  vt?: number;
+}
+/** Development only (server started with YAZWAR_DEBUG=1): teleport self. */
+export interface DebugTpMsg {
+  t: 'tp';
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
 }
 export interface PingMsg {
   t: 'ping';
   time: number;
 }
-export type ClientMsg = JoinMsg | InputMsg | PingMsg;
+export type ClientMsg = JoinMsg | InputMsg | PingMsg | DebugTpMsg;
 
 // ---------- Server -> Client ----------
 export interface WelcomeMsg {
@@ -80,6 +120,45 @@ export interface SnapshotMsg {
   /** Server time in ms when the snapshot was taken. */
   time: number;
   players: PlayerSnapshot[];
+  you?: YouState;
+}
+/** Someone fired: visual/audio effects for other clients. */
+export interface ShotMsg {
+  t: 'shot';
+  id: string;
+  weapon: WeaponId;
+  o: P3;
+  ends: P3[];
+  impacts: Impact[];
+}
+/** To the shooter: confirmed hit. */
+export interface HitMsg {
+  t: 'hit';
+  target: string;
+  dmg: number;
+  part: HitPart;
+  kill: boolean;
+}
+/** To the victim: took damage from a position. */
+export interface HurtMsg {
+  t: 'hurt';
+  dmg: number;
+  from: P3;
+}
+export interface KillMsg {
+  t: 'kill';
+  killer: string;
+  victim: string;
+  weapon: WeaponId;
+  head: boolean;
+  wall: boolean;
+}
+/** Sound cue from another player (reload, dry fire, weapon switch). */
+export interface SoundMsg {
+  t: 'snd';
+  id: string;
+  kind: 'reload' | 'dry' | 'switch';
+  weapon: WeaponId;
 }
 export interface PongMsg {
   t: 'pong';
@@ -89,7 +168,7 @@ export interface ErrorMsg {
   t: 'error';
   message: string;
 }
-export type ServerMsg = WelcomeMsg | SnapshotMsg | PongMsg | ErrorMsg;
+export type ServerMsg = WelcomeMsg | SnapshotMsg | PongMsg | ErrorMsg | ShotMsg | HitMsg | HurtMsg | KillMsg | SoundMsg;
 
 /** Narrow unknown JSON into a client message, or null if malformed. */
 export function parseClientMsg(raw: unknown): ClientMsg | null {
@@ -121,9 +200,16 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
           !Number.isFinite(r.pitch)
         )
           return null;
-        cmds.push({ seq: r.seq, buttons: r.buttons | 0, yaw: r.yaw, pitch: r.pitch });
+        const slot = typeof r.slot === 'number' ? r.slot | 0 : 0;
+        cmds.push({ seq: r.seq, buttons: r.buttons | 0, yaw: r.yaw, pitch: r.pitch, slot: slot >= 0 && slot <= 3 ? slot : 0 });
       }
-      return { t: 'input', cmds };
+      const vt = typeof m.vt === 'number' && Number.isFinite(m.vt) ? m.vt : undefined;
+      return { t: 'input', cmds, vt };
+    }
+    case 'tp': {
+      const n = [m.x, m.y, m.z, m.yaw];
+      if (!n.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+      return { t: 'tp', x: m.x as number, y: m.y as number, z: m.z as number, yaw: m.yaw as number };
     }
     case 'ping':
       if (typeof m.time !== 'number') return null;

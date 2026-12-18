@@ -5,7 +5,7 @@ import { INPUT_DT, RUN_SPEED, WALK_SPEED } from './constants.js';
 
 const run = (buttons: number, steps: number, yaw = 0) => {
   const s = createMoveState();
-  for (let i = 0; i < steps; i++) stepMovement(s, { seq: i, buttons, yaw, pitch: 0 }, INPUT_DT);
+  for (let i = 0; i < steps; i++) stepMovement(s, { seq: i, buttons, yaw, pitch: 0, slot: 0 }, INPUT_DT);
   return s;
 };
 
@@ -32,7 +32,7 @@ describe('movement', () => {
     const s = createMoveState();
     let maxY = 0;
     for (let i = 0; i < 120; i++) {
-      stepMovement(s, { seq: i, buttons: i === 0 ? Btn.Jump : 0, yaw: 0, pitch: 0 }, INPUT_DT);
+      stepMovement(s, { seq: i, buttons: i === 0 ? Btn.Jump : 0, yaw: 0, pitch: 0, slot: 0 }, INPUT_DT);
       maxY = Math.max(maxY, s.y);
     }
     expect(maxY).toBeGreaterThan(1.0);
@@ -46,7 +46,7 @@ describe('movement', () => {
     for (let i = 0; i < 600; i++) {
       stepMovement(
         s,
-        { seq: i, buttons: Btn.Forward | Btn.Jump | Btn.Right, yaw: i * 0.01, pitch: 0 },
+        { seq: i, buttons: Btn.Forward | Btn.Jump | Btn.Right, yaw: i * 0.01, pitch: 0, slot: 0 },
         INPUT_DT,
       );
       maxSpeed = Math.max(maxSpeed, Math.hypot(s.vx, s.vz));
