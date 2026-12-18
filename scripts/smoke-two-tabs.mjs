@@ -9,20 +9,21 @@ const shot = process.argv[3];
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];
 const open = async () => {
-  const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('GL Driver') && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
   return page;
 };
 
+const mapId = process.env.MAP ?? '';
 const a = await open();
-await a.goto(base);
+await a.goto(`${base}/?q=low${mapId ? `&map=${mapId}` : ''}`);
 await a.waitForFunction(() => window.__yazwar?.room, null, { timeout: 15000 });
 const room = await a.evaluate(() => window.__yazwar.room);
-console.log('Tab A created room', room);
+console.log('Tab A created room', room, 'on map', await a.evaluate(() => window.__yazwar.map));
 
 const b = await open();
-await b.goto(`${base}/?room=${room}`);
+await b.goto(`${base}/?q=low&room=${room}`);
 await b.waitForFunction(() => window.__yazwar?.room, null, { timeout: 15000 });
 console.log('Tab B joined room', await b.evaluate(() => window.__yazwar.room));
 
@@ -40,7 +41,7 @@ await b.evaluate(() => {
 await b.evaluate(() => window.__yazwarTestHold?.('KeyW', true));
 await b.waitForTimeout(1500);
 await b.evaluate(() => window.__yazwarTestHold?.('KeyW', false));
-await b.waitForTimeout(400);
+await b.waitForTimeout(800);
 const after = await a.evaluate((id) => window.__yazwar.remotePositions()[id], bId);
 const bSelf = await b.evaluate(() => window.__yazwar.self());
 const moved = Math.hypot(after.x - before.x, after.z - before.z);

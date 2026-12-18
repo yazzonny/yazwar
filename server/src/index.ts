@@ -4,6 +4,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
+  DEFAULT_MAP,
   DEFAULT_PORT,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
@@ -30,15 +31,15 @@ function makeRoomCode(): string {
   }
 }
 
-function createRoom(code = makeRoomCode()): Room {
-  const room = new Room(code, (r) => {
+function createRoom(mapId: string, code = makeRoomCode()): Room {
+  const room = new Room(code, mapId, (r) => {
     r.stop();
     rooms.delete(r.code);
     console.log(`[room ${r.code}] closed (empty)`);
   });
   rooms.set(code, room);
   room.start();
-  console.log(`[room ${code}] created`);
+  console.log(`[room ${code}] created on map ${room.map.id}`);
   return room;
 }
 
@@ -112,7 +113,7 @@ wss.on('connection', (ws) => {
         if (player) return;
         const code = msg.room.toUpperCase().trim();
         if (code === '') {
-          room = createRoom();
+          room = createRoom(msg.map ?? DEFAULT_MAP);
         } else {
           room = rooms.get(code) ?? null;
           if (!room) {
@@ -121,7 +122,7 @@ wss.on('connection', (ws) => {
           }
         }
         player = room.addPlayer(ws, msg.name, msg.color);
-        send(ws, { t: 'welcome', id: player.id, room: room.code, tickHz: SERVER_TICK_HZ });
+        send(ws, { t: 'welcome', id: player.id, room: room.code, map: room.map.id, tickHz: SERVER_TICK_HZ });
         console.log(
           `[room ${room.code}] ${player.name} (${player.id}) joined — ${room.players.size} player(s)`,
         );

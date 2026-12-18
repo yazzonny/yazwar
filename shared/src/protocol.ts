@@ -52,6 +52,8 @@ export interface JoinMsg {
   color: number;
   /** Room code to join; empty string = create a new room. */
   room: string;
+  /** Map for a newly created room (ignored when joining). */
+  map?: string;
 }
 export interface InputMsg {
   t: 'input';
@@ -68,6 +70,7 @@ export interface WelcomeMsg {
   t: 'welcome';
   id: string;
   room: string;
+  map: string;
   tickHz: number;
 }
 export interface SnapshotMsg {
@@ -96,7 +99,13 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'join':
       if (typeof m.name !== 'string' || typeof m.room !== 'string' || typeof m.color !== 'number')
         return null;
-      return { t: 'join', name: m.name, room: m.room, color: m.color };
+      return {
+        t: 'join',
+        name: m.name,
+        room: m.room,
+        color: m.color,
+        map: typeof m.map === 'string' ? m.map : undefined,
+      };
     case 'input': {
       if (!Array.isArray(m.cmds) || m.cmds.length > 30) return null;
       const cmds: InputCmd[] = [];

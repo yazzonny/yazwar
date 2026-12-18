@@ -4,8 +4,12 @@ import {
   MAX_INPUTS_PER_TICK,
   SERVER_TICK_HZ,
   SNAPSHOT_HZ,
+  buildCollisionWorld,
   createMoveState,
+  getMap,
   stepMovement,
+  type CollisionWorld,
+  type GameMap,
   type InputCmd,
   type MoveState,
   type PlayerSnapshot,
@@ -38,11 +42,17 @@ export class Room {
   private timer: NodeJS.Timeout | null = null;
   private readonly snapshotEvery = Math.max(1, Math.round(SERVER_TICK_HZ / SNAPSHOT_HZ));
   private nextId = 1;
+  readonly map: GameMap;
+  readonly world: CollisionWorld;
 
   constructor(
     readonly code: string,
+    mapId: string,
     private readonly onEmpty: (room: Room) => void,
-  ) {}
+  ) {
+    this.map = getMap(mapId);
+    this.world = buildCollisionWorld(this.map);
+  }
 
   start(): void {
     const intervalMs = 1000 / SERVER_TICK_HZ;
@@ -70,20 +80,21 @@ export class Room {
 
   addPlayer(socket: WebSocket, name: string, color: number): Player {
     const id = `p${this.nextId++}`;
-    const n = this.players.size;
-    const angle = n * 1.1;
     // Temporary auto-balance until the lobby team picker (phase 3).
     let saqr = 0;
     for (const o of this.players.values()) if (o.team === 'saqr') saqr++;
     const team: Team = saqr <= this.players.size - saqr ? 'saqr' : 'aqrab';
+    let sameTeam = 0;
+    for (const o of this.players.values()) if (o.team === team) sameTeam++;
+    const spawn = this.map.spawns[team][sameTeam % this.map.spawns[team].length];
     const p: Player = {
       id,
       name: sanitizeName(name) || `Player ${this.nextId - 1}`,
       color: color & 0xffffff,
       team,
       socket,
-      move: createMoveState(Math.cos(angle) * 4, Math.sin(angle) * 4),
-      yaw: 0,
+      move: createMoveState(spawn.pos[0], spawn.pos[2], spawn.pos[1]),
+      yaw: spawn.yaw,
       pitch: 0,
       ack: 0,
       queue: [],
@@ -114,7 +125,7 @@ export class Room {
       let processed = 0;
       while (p.queue.length > 0 && processed < MAX_INPUTS_PER_TICK && p.budget >= INPUT_DT - 1e-6) {
         const cmd = p.queue.shift() as InputCmd;
-        stepMovement(p.move, cmd, INPUT_DT);
+        stepMovement(p.move, cmd, INPUT_DT, this.world);
         p.yaw = cmd.yaw;
         p.pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
         p.ack = cmd.seq;

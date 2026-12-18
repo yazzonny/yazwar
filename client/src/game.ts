@@ -5,14 +5,18 @@ import {
   PLAYER_CROUCH_HEIGHT,
   PLAYER_HEIGHT,
   Btn,
+  buildCollisionWorld,
   createMoveState,
+  getMap,
   stepMovement,
+  type CollisionWorld,
+  type GameMap,
   type InputCmd,
 } from '@yazwar/shared';
+import { buildMapView, type Quality } from './map/render';
 import { Input } from './input';
 import { Net } from './net';
 import { RemotePlayers, TEAM_COLORS } from './players';
-import { buildTestArena } from './world';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLDivElement;
@@ -27,9 +31,14 @@ const teamEl = document.getElementById('team') as HTMLSpanElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 300);
+const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 1500);
 camera.rotation.order = 'YXZ';
-buildTestArena(scene);
+const quality = (new URLSearchParams(location.search).get('q') as Quality) || 'medium';
+let map: GameMap | null = null;
+let world: CollisionWorld | undefined;
+let yawInitialised = false;
+const locationEl = document.getElementById('location') as HTMLDivElement;
+const mapNameEl = document.getElementById('map-name') as HTMLSpanElement;
 
 function resize(): void {
   const w = window.innerWidth;
@@ -73,6 +82,12 @@ net.on((msg) => {
       selfId = msg.id;
       roomCode = msg.room;
       roomEl.textContent = roomCode;
+      if (!map || map.id !== msg.map) {
+        map = getMap(msg.map);
+        buildMapView(scene, map, renderer, quality);
+        world = buildCollisionWorld(map);
+        mapNameEl.textContent = `${map.nameAr} · ${map.nameEn}`;
+      }
       history.replaceState(null, '', `?room=${roomCode}`);
       statusEl.textContent = `متصل · الغرفة ${roomCode}`;
       break;
@@ -96,7 +111,11 @@ net.on((msg) => {
         self.vz = me.vz;
         self.onGround = me.onGround;
         pending = pending.filter((c) => c.seq > me.ack);
-        for (const c of pending) stepMovement(self, c, INPUT_DT);
+        for (const c of pending) stepMovement(self, c, INPUT_DT, world);
+        if (!yawInitialised) {
+          input.yaw = me.yaw;
+          yawInitialised = true;
+        }
       }
       break;
     }
@@ -132,8 +151,15 @@ function playerColor(): number {
 net
   .connect()
   .then(() => {
-    const room = new URLSearchParams(location.search).get('room') ?? '';
-    net.send({ t: 'join', name: playerName(), color: playerColor(), room });
+    const params = new URLSearchParams(location.search);
+    const room = params.get('room') ?? '';
+    net.send({
+      t: 'join',
+      name: playerName(),
+      color: playerColor(),
+      room,
+      map: params.get('map') ?? undefined,
+    });
   })
   .catch(() => {
     statusEl.textContent = 'تعذر الاتصال بالسيرفر. هل شغّلت npm run dev ؟';
@@ -144,15 +170,17 @@ let last = performance.now();
 let inputAcc = 0;
 
 function frame(now: number): void {
-  const dt = Math.min((now - last) / 1000, 0.1);
+  const rawDt = (now - last) / 1000;
+  const dt = Math.min(rawDt, 0.1);
   last = now;
 
   if (selfId) {
-    inputAcc += dt;
+    // Inputs follow real time (up to 0.25 s per frame) so slow devices still move at full speed.
+    inputAcc += Math.min(rawDt, 0.25);
     while (inputAcc >= INPUT_DT) {
       inputAcc -= INPUT_DT;
       const cmd: InputCmd = { seq: ++seq, buttons: input.buttons(), yaw: input.yaw, pitch: input.pitch };
-      stepMovement(self, cmd, INPUT_DT); // client-side prediction
+      stepMovement(self, cmd, INPUT_DT, world); // client-side prediction
       pending.push(cmd);
       unsent.push(cmd);
     }
@@ -170,11 +198,35 @@ function frame(now: number): void {
   camera.rotation.set(input.pitch, input.yaw, 0);
 
   remotes.update(dt);
+  updateLocation();
   renderer.render(scene, camera);
   pingEl.textContent = String(net.ping);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+let lastLocation = '';
+function updateLocation(): void {
+  if (!map) return;
+  let name = '';
+  for (const c of map.callouts) {
+    if (
+      self.x >= c.min[0] &&
+      self.x <= c.max[0] &&
+      self.z >= c.min[2] &&
+      self.z <= c.max[2] &&
+      self.y >= c.min[1] &&
+      self.y <= c.max[1]
+    ) {
+      name = `${c.ar} · ${c.en}`;
+      // later callouts in the list are more specific when zones overlap
+    }
+  }
+  if (name !== lastLocation) {
+    lastLocation = name;
+    locationEl.textContent = name;
+  }
+}
 
 // Debug hook used by automated tests.
 declare global {
@@ -193,5 +245,11 @@ window.__yazwar = {
   remoteIds: () => remotes.ids(),
   remotePositions: () => remotes.positions(),
   self: () => ({ x: self.x, y: self.y, z: self.z }),
+  get map() {
+    return map?.id ?? '';
+  },
+  get location() {
+    return lastLocation;
+  },
 };
 window.__yazwarTestHold = (code, down) => input.testHold(code, down);
