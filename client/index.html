@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.svg" />
+    <title>YAZWAR — يازوار</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="crosshair"></div>
+      <div id="info" dir="ltr">
+        <div><b>YAZWAR</b> <span class="dim">phase 1</span></div>
+        <div>
+          Room: <span id="room-code">…</span> <button id="copy-link" type="button">نسخ الرابط</button>
+        </div>
+        <div>Players: <span id="player-count">0</span> · Ping: <span id="ping">–</span> ms</div>
+      </div>
+    </div>
+    <div id="overlay">
+      <div class="panel">
+        <h1>يازوار <span>YAZWAR</span></h1>
+        <p id="status">جاري الاتصال بالسيرفر…</p>
+        <p class="dim">اضغط هنا للعب · Click to play</p>
+        <p class="dim small">WASD حركة · Space قفز · Ctrl انحناء · Shift مشي · Esc لإظهار الفأرة</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
