@@ -151,6 +151,19 @@ function buildRaad(g: THREE.Group): void {
   box(g, 0.04, 0.08, 0.075, magMat, 0, -0.04, -0.14);
   box(g, 0.04, 0.08, 0.075, magMat, 0, -0.11, -0.165, -0.3);
   box(g, 0.04, 0.08, 0.075, magMat, 0, -0.17, -0.21, -0.6);
+  // --- detail ---
+  for (let i = 0; i < 5; i++) box(g, 0.052, 0.006, 0.012, DARK, 0, 0.104, -0.17 + i * 0.05); // dust cover ribs
+  for (const z of [-0.02, 0.06]) for (const y of [0.0, 0.05]) cyl(g, 0.004, 0.064, STEEL, 0, y, z, 'x', 6); // rivets
+  box(g, 0.006, 0.014, 0.09, STEEL, 0.033, 0.045, -0.02); // fire selector lever
+  box(g, 0.008, 0.02, 0.03, STEEL, 0.034, 0.05, 0.03); // charging handle
+  box(g, 0.026, 0.012, 0.08, STEEL, 0, 0.11, -0.2); // rear sight leaf
+  cyl(g, 0.02, 0.02, STEEL, 0, 0.055, -0.66); // front sight block
+  box(g, 0.004, 0.03, 0.012, STEEL, 0.012, 0.09, -0.66); // sight hood ears
+  box(g, 0.004, 0.03, 0.012, STEEL, -0.012, 0.09, -0.66);
+  box(g, 0.03, 0.03, 0.04, STEEL, 0, 0.055, -0.46); // gas block
+  box(g, 0.03, 0.026, 0.02, DARK, 0, 0.045, -0.82, 0.4); // slanted muzzle brake
+  box(g, 0.006, 0.02, 0.02, STEEL, 0.03, -0.0, 0.33); // rear sling swivel
+  for (let i = 0; i < 3; i++) box(g, 0.042, 0.006, 0.03, mat(0x232427), 0, -0.04 - i * 0.065, -0.14 - i * 0.03, -0.3 * i); // magazine ribs
 }
 
 /** Sahm: black modular carbine with rails and a suppressor. */
@@ -170,6 +183,22 @@ function buildSahm(g: THREE.Group): void {
   box(g, 0.022, 0.04, 0.03, DARK, 0, 0.11, 0.06); // rear sight
   box(g, 0.022, 0.045, 0.02, DARK, 0, 0.11, -0.47); // front sight
   box(g, 0.04, 0.02, 0.06, DARK, 0, 0.015, -0.05); // trigger guard area
+  // --- detail ---
+  // red-dot sight on the top rail
+  box(g, 0.036, 0.012, 0.08, DARK, 0, 0.101, -0.02); // mount
+  cyl(g, 0.02, 0.07, mat(0x1a1b1e, { rough: 0.4 }), 0, 0.125, -0.02, 'z', 16); // tube
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.016, 16), mat(0x3a5866, { shiny: true, emissive: 0x05121a, rough: 0.05 }));
+  lens.position.set(0, 0.125, -0.0555);
+  lens.rotation.y = Math.PI;
+  g.add(lens);
+  cyl(g, 0.006, 0.02, DARK, 0.024, 0.125, -0.02, 'x', 8); // brightness knob
+  for (let i = 0; i < 4; i++) box(g, 0.004, 0.02, 0.04, DARK, 0.034, 0.045, -0.26 - i * 0.06); // M-LOK style slots
+  for (let i = 0; i < 4; i++) box(g, 0.004, 0.02, 0.04, DARK, -0.034, 0.045, -0.26 - i * 0.06);
+  box(g, 0.05, 0.012, 0.02, DARK, 0, 0.088, 0.075); // charging handle
+  cyl(g, 0.008, 0.025, DARK, 0.03, 0.06, 0.02, 'x', 8); // forward assist
+  box(g, 0.004, 0.025, 0.05, mat(0x2c2e31), 0.03, 0.045, -0.04); // ejection port cover
+  for (let i = 0; i < 4; i++) box(g, 0.038, 0.006, 0.072, mat(0x232427), 0, -0.05 - i * 0.03, -0.1 + i * 0.004, -0.15); // magazine ribs
+  box(g, 0.054, 0.025, 0.11, mat(0x1b1c1f), 0, -0.04, 0.27); // stock cheek / adjustment lever
 }
 
 /** Nasr: olive bolt-action sniper with a large scope. */
@@ -232,6 +261,12 @@ function buildSparrow(g: THREE.Group): void {
   box(g, 0.008, 0.035, 0.04, DARK, 0, -0.005, -0.04); // trigger guard
   box(g, 0.008, 0.012, 0.012, DARK, 0, 0.068, -0.15); // front sight
   box(g, 0.022, 0.012, 0.012, DARK, 0, 0.068, 0.01); // rear sight
+  // --- detail ---
+  box(g, 0.004, 0.016, 0.04, mat(0x15161a), 0.017, 0.052, -0.06); // ejection port
+  box(g, 0.012, 0.022, 0.012, DARK, 0, 0.06, 0.03); // hammer
+  box(g, 0.024, 0.01, 0.06, DARK, 0, -0.002, -0.1); // accessory rail
+  box(g, 0.032, 0.012, 0.05, DARK, 0, -0.112, 0.03, -0.25); // magazine baseplate
+  box(g, 0.006, 0.012, 0.02, DARK, 0.017, 0.02, -0.01); // slide release
 }
 
 /** Hornet: compact machine pistol with a long magazine and a folding brace. */

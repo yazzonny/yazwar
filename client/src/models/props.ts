@@ -407,10 +407,14 @@ const solarArray: Builder = (g) => {
 };
 
 const shuttle: Builder = (g) => {
-  const white = mat(0xe6e8ec);
+  const white = mat(0xb8bcc3);
   const dark = mat(0x2a2f38);
   const trimO = mat(0xd9822b);
+  const seam = mat(0x6d727a);
   box(g, 3.2, 2.0, 8, white, 0, 1.3, 0.5);
+  // hull panel seams so the big white body reads as plated metal, not a flat block
+  for (const z of [-2.2, -0.4, 1.4, 3.2]) box(g, 3.24, 2.04, 0.04, seam, 0, 1.3, z);
+  box(g, 3.24, 0.04, 8.02, seam, 0, 1.75, 0.5);
   const nose = cyl(g, 1.6, 2.6, white, 0, 1.3, -4.8, 'z', 4, 0.25);
   nose.rotation.z = Math.PI / 4;
   box(g, 2.4, 0.6, 1.6, mat(0x1b2330, { shiny: true }), 0, 2.2, -3.2, -0.35);

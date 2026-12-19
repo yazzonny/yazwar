@@ -38,6 +38,33 @@ export class Post {
   private gtao: GTAOPass | null = null;
   private bloom: UnrealBloomPass | null = null;
   private grade: ShaderPass | null = null;
+  private shafts: ShaderPass | null = null;
+  private sunDir: THREE.Vector3 | null = null;
+
+  /** Sun direction (toward the sun) for light shafts; null for maps without a visible sun. */
+  setSun(dir: THREE.Vector3 | null): void {
+    this.sunDir = dir ? dir.clone().normalize() : null;
+  }
+
+  private updateShafts(): void {
+    const s = this.shafts;
+    if (!s) return;
+    const cam = this.camera as THREE.PerspectiveCamera;
+    if (!this.sunDir) {
+      s.enabled = false;
+      return;
+    }
+    const fwd = cam.getWorldDirection(_v1);
+    const facing = fwd.dot(this.sunDir);
+    if (facing < 0.15) {
+      s.enabled = false;
+      return;
+    }
+    const p = _v2.copy(cam.position).addScaledVector(this.sunDir, 500).project(cam);
+    s.enabled = true;
+    s.uniforms.sunPos.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
+    s.uniforms.strength.value = Math.min(1, (facing - 0.15) / 0.5);
+  }
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -74,6 +101,10 @@ export class Post {
     composer.addPass(bloom);
     this.bloom = bloom;
     composer.addPass(new OutputPass());
+    const shafts = new ShaderPass(SunShaftsShader);
+    shafts.enabled = false;
+    composer.addPass(shafts);
+    this.shafts = shafts;
     const grade = new ShaderPass(GradeShader);
     composer.addPass(grade);
     this.grade = grade;
@@ -98,6 +129,7 @@ export class Post {
   }
 
   render(): void {
+    this.updateShafts();
     if (this.grade) this.grade.uniforms.time.value = performance.now() / 1000;
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
@@ -140,5 +172,39 @@ const GradeShader = {
       // fine grain
       c += (hash(vUv * 1000.0 + fract(time) * 37.0) - 0.5) * 0.018;
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+};
+
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+
+/**
+ * Screen-space light shafts (volumetric light scattering): bright sky pixels are smeared along rays from
+ * the sun's screen position, so beams appear through the greenhouse ribs, glass frames and foliage.
+ */
+const SunShaftsShader = {
+  uniforms: { tDiffuse: { value: null }, sunPos: { value: new THREE.Vector2(0.5, 0.5) }, strength: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 sunPos; uniform float strength; varying vec2 vUv;
+    const int SAMPLES = 40;
+    void main(){
+      vec3 base = texture2D(tDiffuse, vUv).rgb;
+      vec2 delta = (vUv - sunPos) * (0.85 / float(SAMPLES));
+      vec2 uv = vUv;
+      float decay = 1.0;
+      vec3 acc = vec3(0.0);
+      for (int i = 0; i < SAMPLES; i++) {
+        uv -= delta;
+        vec3 s = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb;
+        float l = dot(s, vec3(0.2126, 0.7152, 0.0722));
+        // only the brightest (sky / sun) pixels emit light
+        acc += s * smoothstep(0.78, 0.98, l) * decay;
+        decay *= 0.955;
+      }
+      acc *= 0.06 * strength;
+      // fade beams near the screen edge far from the sun
+      float fall = 1.0 - smoothstep(0.2, 1.1, length(vUv - sunPos));
+      gl_FragColor = vec4(base + acc * vec3(1.0, 0.92, 0.78) * fall, 1.0);
     }`,
 };

@@ -5,6 +5,7 @@ import { leafCard, leafMaterial } from '../models/foliage';
 import { buildProp } from '../models/props';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { surfaceSet } from './textures';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -85,7 +86,13 @@ export function buildMapView(
     if (w <= 0 || h <= 0 || d <= 0) continue;
     // tall boxes get height segments so the grime gradient at the base looks right
     const hs = h > 1.2 ? Math.min(8, Math.ceil(h / 0.6)) : 1;
-    const g = new THREE.BoxGeometry(w, h, d, 1, hs, 1);
+    // small and low pieces (crates, steps, ledges, low walls, frames) get chamfered edges that catch light
+    const minDim = Math.min(w, h, d);
+    const bevel = quality !== 'low' && minDim >= 0.04 && (h <= 1.6 || Math.min(w, d) <= 0.6) && Math.max(w, d) < 40;
+    let g: THREE.BufferGeometry = bevel
+      ? new RoundedBoxGeometry(w, h, d, 2, Math.min(0.035, Math.max(0.008, minDim * 0.12)))
+      : new THREE.BoxGeometry(w, h, d, 1, hs, 1);
+    if (g.index) g = g.toNonIndexed();
     g.translate(b.min[0] + w / 2, b.min[1] + h / 2, b.min[2] + d / 2);
     // per-box texture offset so the same pattern doesn't line up on every wall
     const def0 = map.materials[b.mat];
@@ -172,7 +179,7 @@ export function buildMapView(
     disposables.push(sky.geometry, sky.material as THREE.Material);
   } else {
     envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = t.sky === 'space' ? 1.0 : 1.3; // underground: lit by tubes, needs more exposure
     scene.environmentIntensity = t.sky === 'space' ? 0.35 : 0.3;
     if (t.sky === 'space') root.add(starField(disposables));
   }
@@ -232,6 +239,29 @@ export function buildMapView(
   }
 
   scene.add(root);
+
+  // Light and reflections from the map itself: render the level from its centre into a cube map and use it
+  // as the environment (metal and glass now reflect the actual neon, sky, walls; ambient light gets the
+  // map's colours). One bounce of "global illumination" for free.
+  if (quality !== 'low') {
+    const rt = new THREE.WebGLCubeRenderTarget(quality === 'high' ? 512 : 256, { type: THREE.HalfFloatType });
+    const cube = new THREE.CubeCamera(0.3, 400, rt);
+    const c = map.spawns.saqr[0].pos;
+    const d = map.spawns.aqrab[0].pos;
+    cube.position.set((c[0] + d[0]) / 2, Math.max(c[1], d[1]) + 2.2, (c[2] + d[2]) / 2);
+    scene.add(cube);
+    const prevFog = scene.fog;
+    scene.fog = null;
+    cube.update(renderer, scene);
+    scene.fog = prevFog;
+    scene.remove(cube);
+    const captured = pmrem.fromCubemap(rt.texture).texture;
+    rt.dispose();
+    disposables.push(captured);
+    scene.environment = captured;
+    envTex = captured;
+    scene.environmentIntensity = t.sky === 'day' ? 0.75 : t.sky === 'space' ? 1.1 : 1.7;
+  }
   let frameCount = 0;
   const setupMaterials = (obj: THREE.Object3D) => {
     if (!csm) return;

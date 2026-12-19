@@ -31,6 +31,7 @@ let view: MapView | null = null;
 function load(id: string): void {
   view?.dispose();
   const map = getMap(id);
+  post.setSun(map.theme.sky === 'day' ? new THREE.Vector3(...map.theme.sunDir) : null);
   view = buildMapView(scene, map, renderer, quality, params.has('nocsm') ? undefined : camera);
   cutPlane.constant = cutaway ? map.viewCut : 1000;
   baseFog = { near: map.theme.fogNear, far: map.theme.fogFar };

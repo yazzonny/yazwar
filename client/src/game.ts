@@ -258,6 +258,7 @@ function loadMap(id: string): void {
   mapNameEl.textContent =
     getLang() === 'ar' ? `${map.nameAr} · ${map.nameEn}` : `${map.nameEn} · ${map.nameAr}`;
   post.setBloom(map.theme.sky === 'day' ? 0.22 : 0.45);
+  post.setSun(map.theme.sky === 'day' ? new THREE.Vector3(...map.theme.sunDir) : null);
   ambience.setMap(map.id);
   radar.setMap(map);
   fx.reset();
