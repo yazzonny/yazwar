@@ -18,6 +18,7 @@ import {
   shemaghTexture,
   texMat,
 } from './kit';
+import { WEAPON_HOLDS } from './hands';
 import { MUZZLE, buildWeapon, type WeaponModelId } from './weapons';
 
 /**
@@ -46,6 +47,7 @@ export class CharacterModel {
   private armL: Limb;
   private armR: Limb;
   private torso: THREE.Group;
+  private head!: THREE.Group;
   private phase = 0;
   private weapon: THREE.Group | null = null;
   private weaponId: WeaponModelId | null = null;
@@ -74,6 +76,7 @@ export class CharacterModel {
     else this.buildSaqrTorso();
 
     const head = group(this.torso, 0, 0.52, 0);
+    this.head = head;
     if (team === 'aqrab') this.buildAqrabHead(head);
     else this.buildSaqrHead(head);
 
@@ -81,7 +84,7 @@ export class CharacterModel {
     this.armR = this.buildArm(1, pal);
     this.weaponMount = group(this.torso, 0.06, 0.2, -0.3);
     this.setWeapon(team === 'aqrab' ? 'sahm' : 'raad');
-    this.poseHoldRifle();
+    this.setAim(0);
 
     // merge the body (the weapon is swapped later, so merge it on its own)
     if (this.weapon) this.weaponMount.remove(this.weapon);
@@ -148,18 +151,54 @@ export class CharacterModel {
   }
 
   /** Two-handed low-ready hold, rifle angled across the chest like the reference art. */
-  private poseHoldRifle(): void {
+  /**
+   * Firing stance: torso bladed (left shoulder forward), stock in the shoulder, barrel along the aim,
+   * right hand on the grip and left hand under the handguard (same grip data as the first-person hands).
+   */
+  setAim(pitch: number): void {
+    const p = Math.max(-0.75, Math.min(0.75, pitch));
+    if (Math.abs(p - this.aimPitch) < 0.01 && this.posedFor === this.weaponId) return;
+    this.aimPitch = p;
+    this.posedFor = this.weaponId;
+    const id = this.weaponId ?? 'raad';
+    const hold = WEAPON_HOLDS[id];
+    const pistol = id === 'sparrow' || id === 'hornet' || id === 'mamba';
+    const oneHand = !hold.left;
+    const twist = oneHand ? 0.15 : pistol ? 0.2 : 0.45;
+    this.torso.rotation.y = -twist;
+    this.head.rotation.set(-p * 0.6, twist, 0);
+    // mount position chosen in the body frame, then expressed in the (twisted) torso frame
+    const body = oneHand
+      ? new THREE.Vector3(0.2, 0.18, -0.24)
+      : pistol
+        ? new THREE.Vector3(0.03, 0.36 + p * 0.12, -0.44)
+        : new THREE.Vector3(0.07, 0.37 + p * 0.06, -0.26);
     const m = this.weaponMount;
-    m.position.set(0.1, 0.12, -0.22);
+    m.position.copy(body).applyAxisAngle(UP_AXIS, twist);
     m.rotation.order = 'YXZ';
-    m.rotation.set(-0.3, 0.75, 0);
+    m.rotation.set(oneHand ? -0.5 : p, twist + (oneHand ? 0.3 : 0.03), 0);
     m.updateMatrix();
-    // Hand targets in weapon space -> torso space.
-    const grip = new THREE.Vector3(0, -0.04, 0.03).applyMatrix4(m.matrix);
-    const fore = new THREE.Vector3(0, 0.0, -0.33).applyMatrix4(m.matrix);
-    solveArm(this.armR, new THREE.Vector3(0.28, 0.42, 0), grip, new THREE.Vector3(1, -0.4, 0.4));
-    solveArm(this.armL, new THREE.Vector3(-0.28, 0.42, 0), fore, new THREE.Vector3(-1, -0.6, 0.2));
+    const grip = new THREE.Vector3(...hold.right.pos)
+      .add(new THREE.Vector3(0.03, -0.02, 0.03))
+      .applyMatrix4(m.matrix);
+    solveArm(this.armR, new THREE.Vector3(0.28, 0.42, 0), grip, new THREE.Vector3(1, -0.5, 0.5));
+    if (hold.left) {
+      const support = new THREE.Vector3(...hold.left.pos)
+        .add(new THREE.Vector3(-0.01, -0.04, 0))
+        .applyMatrix4(m.matrix);
+      solveArm(this.armL, new THREE.Vector3(-0.28, 0.42, 0), support, new THREE.Vector3(-1, -0.8, 0.2));
+    } else {
+      // free arm relaxed at the side
+      solveArm(
+        this.armL,
+        new THREE.Vector3(-0.28, 0.42, 0),
+        new THREE.Vector3(-0.3, -0.05, -0.08),
+        new THREE.Vector3(-0.3, 0, 1),
+      );
+    }
   }
+  private aimPitch = 99;
+  private posedFor: WeaponModelId | null | undefined = undefined;
 
   private buildLeg(side: number, pal: Palette): Limb {
     const pivot = group(this.root, side * 0.1, 0.88, 0);
@@ -308,6 +347,7 @@ export class CharacterModel {
   }
 }
 
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const UPPER = 0.3;
 const LOWER = 0.32;
 const DOWN = new THREE.Vector3(0, -1, 0);

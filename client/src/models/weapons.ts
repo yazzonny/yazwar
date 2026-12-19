@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { WeaponId } from '@yazwar/shared';
 import { box, cyl, group, mat, mergeStatic } from './kit';
+import { applyWeaponFinish } from './finish';
 
 /**
  * Low-poly weapon models built from primitives.
@@ -122,6 +123,7 @@ export function buildWeapon(id: WeaponModelId): THREE.Group {
       buildBarq(g);
       break;
   }
+  applyWeaponFinish(g);
   mergeStatic(g);
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
@@ -135,7 +137,7 @@ function buildRaad(g: THREE.Group): void {
   box(g, 0.05, 0.025, 0.3, mat(0x3e4046, { shiny: true }), 0, 0.09, -0.06); // dust cover
   box(g, 0.05, 0.075, 0.3, WOOD, 0, 0.0, 0.24, -0.14); // stock
   box(g, 0.054, 0.11, 0.03, WOOD_DARK, 0, -0.02, 0.39, -0.14); // butt plate
-  box(g, 0.04, 0.11, 0.05, WOOD, 0, -0.065, 0.03, 0.35); // pistol grip
+  box(g, 0.04, 0.11, 0.05, WOOD, 0, -0.065, 0.03, -0.35); // pistol grip
   box(g, 0.012, 0.04, 0.07, DARK, 0, -0.02, -0.04); // trigger guard
   box(g, 0.066, 0.06, 0.2, WOOD, 0, 0.02, -0.34); // lower handguard
   box(g, 0.046, 0.035, 0.19, WOOD_DARK, 0, 0.075, -0.33); // upper handguard / gas tube cover
@@ -163,7 +165,7 @@ function buildSahm(g: THREE.Group): void {
   cyl(g, 0.023, 0.2, mat(0x141518), 0, 0.045, -0.7, 'z', 10); // suppressor
   cyl(g, 0.016, 0.16, DARK, 0, 0.04, 0.15); // buffer tube
   box(g, 0.05, 0.09, 0.13, black, 0, 0.01, 0.27); // stock
-  box(g, 0.035, 0.1, 0.045, black, 0, -0.07, 0.04, 0.3); // grip
+  box(g, 0.035, 0.1, 0.045, black, 0, -0.07, 0.04, -0.3); // grip
   box(g, 0.035, 0.16, 0.07, mat(0x2a2b2e), 0, -0.1, -0.1, -0.15); // magazine
   box(g, 0.022, 0.04, 0.03, DARK, 0, 0.11, 0.06); // rear sight
   box(g, 0.022, 0.045, 0.02, DARK, 0, 0.11, -0.47); // front sight
@@ -177,7 +179,7 @@ function buildNasr(g: THREE.Group): void {
   box(g, 0.065, 0.17, 0.24, olive, 0, -0.03, 0.27); // butt
   box(g, 0.05, 0.05, 0.12, olive, 0, 0.075, 0.25); // cheek riser
   box(g, 0.07, 0.03, 0.06, mat(0x2b2f25), 0, -0.11, 0.37); // butt pad
-  box(g, 0.04, 0.1, 0.05, olive, 0, -0.07, 0.07, 0.25); // grip
+  box(g, 0.04, 0.1, 0.05, olive, 0, -0.07, 0.07, -0.25); // grip
   box(g, 0.06, 0.07, 0.22, STEEL, 0, 0.07, -0.02); // action
   cyl(g, 0.014, 0.62, STEEL, 0, 0.06, -0.73); // barrel
   box(g, 0.04, 0.04, 0.06, DARK, 0, 0.06, -1.06); // muzzle brake
@@ -211,7 +213,7 @@ function buildGnat(g: THREE.Group): void {
   box(g, 0.026, 0.014, 0.2, DARK, 0, 0.085, -0.07); // top rail
   cyl(g, 0.011, 0.08, STEEL, 0, 0.04, -0.24); // barrel
   box(g, 0.035, 0.1, 0.035, black, 0, -0.055, -0.17); // front vertical grip
-  box(g, 0.036, 0.12, 0.048, black, 0, -0.07, 0.03, 0.2); // grip (mag well)
+  box(g, 0.036, 0.12, 0.048, black, 0, -0.07, 0.03, -0.2); // grip (mag well)
   box(g, 0.03, 0.13, 0.04, mat(0x2a2b2e), 0, -0.18, 0.055, 0.2); // long magazine
   box(g, 0.012, 0.035, 0.22, DARK, 0.032, 0.03, 0.14); // folded stock arm
   box(g, 0.02, 0.07, 0.02, DARK, 0.032, 0.0, 0.25); // stock pad
@@ -225,7 +227,7 @@ function buildSparrow(g: THREE.Group): void {
   for (let i = 0; i < 5; i++) box(g, 0.034, 0.025, 0.004, DARK, 0, 0.045, 0.0 + i * 0.008); // serrations
   box(g, 0.03, 0.025, 0.15, frame, 0, 0.015, -0.06); // frame
   cyl(g, 0.007, 0.02, STEEL, 0, 0.045, -0.17); // barrel tip
-  box(g, 0.03, 0.11, 0.045, frame, 0, -0.045, 0.0, 0.25); // grip
+  box(g, 0.03, 0.11, 0.045, frame, 0, -0.045, 0.0, -0.25); // grip
   box(g, 0.026, 0.02, 0.05, DARK, 0, -0.105, 0.015, 0.25); // mag base
   box(g, 0.008, 0.035, 0.04, DARK, 0, -0.005, -0.04); // trigger guard
   box(g, 0.008, 0.012, 0.012, DARK, 0, 0.068, -0.15); // front sight
@@ -239,8 +241,8 @@ function buildHornet(g: THREE.Group): void {
   box(g, 0.034, 0.045, 0.2, poly, 0, 0.05, -0.08); // slide/upper
   box(g, 0.032, 0.03, 0.17, tan, 0, 0.018, -0.06); // frame
   cyl(g, 0.008, 0.04, STEEL, 0, 0.05, -0.2);
-  box(g, 0.03, 0.11, 0.045, poly, 0, -0.045, 0.0, 0.2); // grip
-  box(g, 0.026, 0.12, 0.034, mat(0x1d1e20), 0, -0.15, 0.02, 0.2); // long magazine below the grip
+  box(g, 0.03, 0.11, 0.045, poly, 0, -0.045, 0.0, -0.2); // grip
+  box(g, 0.026, 0.12, 0.034, mat(0x1d1e20), 0, -0.15, 0.02, -0.2); // long magazine below the grip
   box(g, 0.02, 0.05, 0.03, tan, 0, -0.005, -0.15); // front hand stop
   box(g, 0.012, 0.03, 0.14, DARK, 0.022, 0.02, 0.09); // folded brace
 }
@@ -258,7 +260,7 @@ function buildMamba(g: THREE.Group): void {
   cyl(g, 0.012, 0.18, chrome, 0, 0.065, -0.19); // barrel
   box(g, 0.012, 0.02, 0.18, chrome, 0, 0.082, -0.19); // top rib
   box(g, 0.01, 0.015, 0.012, DARK, 0, 0.098, -0.27); // front sight
-  box(g, 0.034, 0.1, 0.05, WOOD_DARK, 0, -0.035, 0.03, 0.35); // wooden grip
+  box(g, 0.034, 0.1, 0.05, WOOD_DARK, 0, -0.035, 0.03, -0.35); // wooden grip
   box(g, 0.012, 0.03, 0.03, DARK, 0, 0.09, 0.02); // hammer
   box(g, 0.008, 0.03, 0.035, DARK, 0, 0.0, -0.02); // trigger guard
 }
@@ -272,7 +274,7 @@ function buildWasp(g: THREE.Group): void {
   for (let i = 0; i < 4; i++) box(g, 0.052, 0.012, 0.02, DARK, 0, 0.045, -0.27 - i * 0.035); // vents
   cyl(g, 0.01, 0.05, STEEL, 0, 0.045, -0.43);
   box(g, 0.026, 0.014, 0.24, DARK, 0, 0.092, -0.1); // top rail
-  box(g, 0.034, 0.1, 0.045, body, 0, -0.06, 0.0, 0.25); // grip
+  box(g, 0.034, 0.1, 0.045, body, 0, -0.06, 0.0, -0.25); // grip
   box(g, 0.03, 0.18, 0.04, mat(0x1e1f21), 0, -0.1, -0.13, 0.1); // long straight magazine
   box(g, 0.045, 0.07, 0.18, body, 0, 0.03, 0.12); // stock
   box(g, 0.05, 0.1, 0.03, mat(0x1d1e20), 0, 0.02, 0.22); // butt pad
@@ -288,7 +290,7 @@ function buildBoar(g: THREE.Group): void {
   box(g, 0.012, 0.012, 0.012, mat(0xd0b060, { shiny: true }), 0, 0.075, -0.9); // bead sight
   box(g, 0.045, 0.09, 0.3, WOOD, 0, -0.0, 0.22, -0.18); // stock
   box(g, 0.05, 0.12, 0.03, mat(0x1d1e20), 0, -0.04, 0.37, -0.18); // recoil pad
-  box(g, 0.036, 0.09, 0.045, WOOD_DARK, 0, -0.05, 0.05, 0.3); // grip
+  box(g, 0.036, 0.09, 0.045, WOOD_DARK, 0, -0.05, 0.05, -0.3); // grip
   box(g, 0.01, 0.04, 0.06, DARK, 0, -0.01, -0.02); // trigger guard
 }
 
@@ -299,7 +301,7 @@ function buildDhub(g: THREE.Group): void {
   box(g, 0.06, 0.055, 0.18, WOOD, 0, 0.025, -0.3); // handguard
   cyl(g, 0.011, 0.26, STEEL, 0, 0.04, -0.52); // barrel
   box(g, 0.012, 0.05, 0.015, DARK, 0, 0.075, -0.58); // front post
-  box(g, 0.035, 0.1, 0.045, mat(0x2a2b2e), 0, -0.06, 0.03, 0.3); // grip
+  box(g, 0.035, 0.1, 0.045, mat(0x2a2b2e), 0, -0.06, 0.03, -0.3); // grip
   box(g, 0.035, 0.15, 0.065, mat(0x2a2b2e), 0, -0.1, -0.12, -0.25); // magazine
   // skeleton stock: two rods and a butt plate
   box(g, 0.012, 0.012, 0.25, DARK, 0.016, 0.05, 0.2);
@@ -321,7 +323,7 @@ function buildHeron(g: THREE.Group): void {
   box(g, 0.022, 0.06, 0.022, DARK, 0, 0.1, -0.18);
   box(g, 0.022, 0.06, 0.022, DARK, 0, 0.1, 0.02);
   box(g, 0.05, 0.12, 0.08, mat(0x2a2b2e), 0, -0.07, -0.08); // box magazine
-  box(g, 0.04, 0.11, 0.05, tan, 0, -0.07, 0.1, 0.3); // grip
+  box(g, 0.04, 0.11, 0.05, tan, 0, -0.07, 0.1, -0.3); // grip
   box(g, 0.055, 0.15, 0.28, tan, 0, -0.01, 0.3); // stock
   box(g, 0.012, 0.012, 0.24, DARK, 0.03, -0.04, -0.55); // folded bipod
   box(g, 0.012, 0.012, 0.24, DARK, -0.03, -0.04, -0.55);
@@ -337,7 +339,7 @@ function buildHurricane(g: THREE.Group): void {
   box(g, 0.012, 0.05, 0.12, DARK, 0, 0.16, -0.2); // carry handle post
   box(g, 0.03, 0.015, 0.14, DARK, 0, 0.19, -0.2); // carry handle
   box(g, 0.09, 0.12, 0.13, mat(0x4f5534), -0.075, -0.04, -0.06); // ammo box (side)
-  box(g, 0.04, 0.11, 0.05, body, 0, -0.07, 0.12, 0.3); // grip
+  box(g, 0.04, 0.11, 0.05, body, 0, -0.07, 0.12, -0.3); // grip
   box(g, 0.06, 0.12, 0.26, body, 0, 0.02, 0.32); // stock
   box(g, 0.015, 0.2, 0.015, DARK, 0.03, -0.07, -0.72, 0.3); // bipod legs
   box(g, 0.015, 0.2, 0.015, DARK, -0.03, -0.07, -0.72, 0.3);

@@ -606,6 +606,7 @@ function onLocalEvent(e: WeaponEvent): void {
       camera.updateMatrixWorld();
       const muzzle = vm ? vm.muzzleWorld(camera, v1) : v1.copy(camera.position);
       effects.localLight(muzzle);
+      effects.muzzleSmoke(muzzle, v3.set(...e.dirs[0]), def.kind === 'shotgun' || def.kind === 'sniper');
       const o: P3 = [self.x, self.y + eyeHeight(self.crouch), self.z];
       const targets = remoteTargets();
       for (const d of e.dirs) {
@@ -670,6 +671,14 @@ function onRemoteShot(
       .normalize(),
   );
   sound.gunshot(def.kind, muzzle, muffled, weapon === 'sahm');
+  effects.muzzleSmoke(
+    muzzle,
+    v2
+      .set(...ends[0])
+      .sub(muzzle)
+      .normalize(),
+    def.kind === 'shotgun' || def.kind === 'sniper',
+  );
   for (const e of ends) effects.tracer(muzzle, v2.set(...e), def.pellets > 1 ? 0.3 : 0.5);
   for (const im of impacts) {
     v2.set(...im.point);
@@ -872,6 +881,7 @@ function frame(now: number): void {
     if (vm) {
       vm.visible = alive && !scoped;
       vm.reload = ws.reloadUntil > 0 ? 1 - (ws.reloadUntil - ws.t) / def.reloadTime : -1;
+      vm.setEnvironment(scene.environment, 0.45);
       vm.update(dt, mdx, mdy, alive ? speed : 0, self.onGround);
     }
   }

@@ -301,11 +301,28 @@ function gradientSky(sunDir: THREE.Vector3): THREE.Mesh {
     fragmentShader: `
       uniform vec3 sun; uniform vec3 zenith; uniform vec3 mid; uniform vec3 horizon; uniform vec3 ground;
       varying vec3 vDir;
+      float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash2(i), hash2(i + vec2(1, 0)), u.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), u.x), u.y);
+      }
       void main(){
         vec3 d = normalize(vDir);
         float h = d.y;
         vec3 col = h > 0.0 ? mix(horizon, mix(mid, zenith, smoothstep(0.25, 0.9, h)), smoothstep(0.0, 0.35, h)) : mix(horizon, ground, smoothstep(0.0, -0.25, h));
         float s = max(dot(d, sun), 0.0);
+        // soft cumulus clouds projected on a sky plane
+        if (h > 0.02) {
+          vec2 uv = d.xz / (h + 0.12) * 1.6;
+          float n = 0.0, a = 0.55;
+          vec2 q = uv;
+          for (int i = 0; i < 5; i++) { n += a * vnoise(q); q = q * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+          float cloud = smoothstep(0.52, 0.78, n) * smoothstep(0.02, 0.25, h);
+          vec3 cc = mix(vec3(0.78, 0.82, 0.9), vec3(1.05, 1.03, 1.0), smoothstep(0.5, 0.9, n));
+          cc += vec3(1.0, 0.9, 0.75) * pow(max(dot(d, sun), 0.0), 6.0) * 0.4;
+          col = mix(col, cc, cloud * 0.85);
+        }
         col += vec3(1.0, 0.85, 0.6) * pow(s, 8.0) * 0.35;      // warm glow
         col += vec3(1.0, 0.95, 0.85) * smoothstep(0.9993, 0.9997, s) * 18.0; // sun disc
         gl_FragColor = vec4(col * 1.25, 1.0);

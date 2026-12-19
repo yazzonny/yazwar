@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { Quality } from './map/render';
@@ -36,6 +37,7 @@ export class Post {
   private composer: EffectComposer | null = null;
   private gtao: GTAOPass | null = null;
   private bloom: UnrealBloomPass | null = null;
+  private grade: ShaderPass | null = null;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -72,6 +74,9 @@ export class Post {
     composer.addPass(bloom);
     this.bloom = bloom;
     composer.addPass(new OutputPass());
+    const grade = new ShaderPass(GradeShader);
+    composer.addPass(grade);
+    this.grade = grade;
     composer.addPass(new SMAAPass(size.x * renderer.getPixelRatio(), size.y * renderer.getPixelRatio()));
     this.composer = composer;
   }
@@ -88,7 +93,36 @@ export class Post {
   }
 
   render(): void {
+    if (this.grade) this.grade.uniforms.time.value = performance.now() / 1000;
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }
 }
+
+/**
+ * Film-style colour grade in display space: gentle S-curve contrast, a touch more saturation,
+ * cool shadows / warm highlights, soft vignette and very fine animated grain.
+ */
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // S-curve contrast around mid grey
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+      // saturation
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, 1.1);
+      // split toning: cool shadows, warm highlights
+      c += mix(vec3(-0.008, 0.0, 0.018), vec3(0.018, 0.008, -0.012), smoothstep(0.2, 0.8, l));
+      // vignette
+      vec2 d = vUv - 0.5;
+      c *= mix(1.0, 0.72, smoothstep(0.35, 0.85, length(d * vec2(1.15, 1.0))));
+      // fine grain
+      c += (hash(vUv * 1000.0 + fract(time) * 37.0) - 0.5) * 0.018;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+};

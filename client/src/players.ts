@@ -87,6 +87,7 @@ export class RemotePlayer {
     this.group.position.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
     this.group.rotation.y = lerpAngle(a.yaw, b.yaw, t);
     this.pitch = a.pitch + (b.pitch - a.pitch) * t;
+    this.model.setAim(this.pitch);
   }
 
   /** Interpolated view pitch (for spectating). */

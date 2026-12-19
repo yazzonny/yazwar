@@ -35,6 +35,17 @@ export class Effects {
   private lightT = 0;
   private flashes: { sprite: THREE.Sprite; life: number }[] = [];
   private flashTex: THREE.Texture;
+  /** Soft smoke/dust puffs (muzzle smoke, impact dust, explosion smoke). */
+  private puffs: {
+    sprite: THREE.Sprite;
+    life: number;
+    max: number;
+    v: THREE.Vector3;
+    grow: number;
+    size: number;
+    alpha: number;
+  }[] = [];
+  private puffTex = puffTexture();
 
   constructor(private readonly scene: THREE.Scene) {
     const tracerGeo = new THREE.BoxGeometry(0.012, 0.012, 1);
@@ -116,7 +127,67 @@ export class Effects {
   }
 
   /** Sparks + dust where a bullet hits a surface. */
+  /** A soft puff that drifts, grows and fades. */
+  puff(
+    at: THREE.Vector3,
+    vel: THREE.Vector3,
+    size: number,
+    life: number,
+    color: number,
+    alpha: number,
+    grow = 1.5,
+  ): void {
+    let p = this.puffs.find((x) => x.life <= 0);
+    if (!p) {
+      if (this.puffs.length >= 80) return;
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: this.puffTex, transparent: true, depthWrite: false }),
+      );
+      this.scene.add(sprite);
+      p = { sprite, life: 0, max: 1, v: new THREE.Vector3(), grow: 1, size: 1, alpha: 1 };
+      this.puffs.push(p);
+    }
+    p.sprite.position.copy(at);
+    p.sprite.material.color.setHex(color);
+    p.sprite.material.rotation = Math.random() * Math.PI * 2;
+    p.sprite.visible = true;
+    p.v.copy(vel);
+    p.life = p.max = life;
+    p.size = size;
+    p.grow = grow;
+    p.alpha = alpha;
+  }
+
+  /** Muzzle smoke after a shot (drifts forward and up). */
+  muzzleSmoke(at: THREE.Vector3, dir: THREE.Vector3, heavy = false): void {
+    const v = dir.clone().multiplyScalar(0.6 + Math.random() * 0.4);
+    v.y += 0.25;
+    this.puff(
+      at,
+      v,
+      heavy ? 0.22 : 0.13,
+      heavy ? 1.1 : 0.7,
+      0xc9c6c0,
+      heavy ? 0.28 : 0.18,
+      heavy ? 3.5 : 2.6,
+    );
+  }
+
   impact(point: THREE.Vector3, normal: THREE.Vector3, metal: boolean): void {
+    // dust cloud kicked off the surface
+    if (!metal || Math.random() < 0.4) {
+      const v = normal.clone().multiplyScalar(0.5 + Math.random() * 0.4);
+      v.y += 0.15;
+      this.puff(
+        point.clone().addScaledVector(normal, 0.05),
+        v,
+        0.14,
+        0.6 + Math.random() * 0.3,
+        metal ? 0x8c8c8c : 0xa89c88,
+        0.35,
+        3,
+      );
+    }
     for (let i = 0; i < 6; i++) {
       const spark = metal && i < 3;
       this.particle(
@@ -133,6 +204,14 @@ export class Effects {
 
   /** Fireball sparks + dark debris + a strong light pulse. `size` 1 = grenade, 3 = the Core. */
   explosion(pos: THREE.Vector3, size: number): void {
+    for (let i = 0; i < 8 * size; i++) {
+      const v = new THREE.Vector3(
+        (Math.random() - 0.5) * 2.5,
+        0.6 + Math.random() * 1.5,
+        (Math.random() - 0.5) * 2.5,
+      );
+      this.puff(pos.clone().setY(pos.y + 0.3), v, 0.8 * size, 2.5 + Math.random() * 1.5, 0x3c3934, 0.55, 2.2);
+    }
     const n = Math.round(40 * size);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -229,6 +308,20 @@ export class Effects {
   }
 
   update(dt: number): void {
+    for (const p of this.puffs) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.sprite.visible = false;
+        continue;
+      }
+      const k = 1 - p.life / p.max;
+      p.sprite.position.addScaledVector(p.v, dt);
+      p.v.multiplyScalar(1 - dt * 1.5);
+      const s = p.size * (1 + k * p.grow);
+      p.sprite.scale.set(s, s, s);
+      p.sprite.material.opacity = p.alpha * Math.min(1, k * 6) * (1 - k);
+    }
     for (const t of this.tracers) {
       if (t.life <= 0) continue;
       t.life -= dt;
@@ -306,6 +399,24 @@ export function flashTexture(): THREE.Texture {
   g.beginPath();
   g.arc(0, 0, 26, 0, Math.PI * 2);
   g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function puffTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  for (let i = 0; i < 6; i++) {
+    const x = 22 + Math.random() * 20;
+    const y = 22 + Math.random() * 20;
+    const grd = g.createRadialGradient(x, y, 2, x, y, 26);
+    grd.addColorStop(0, 'rgba(255,255,255,0.5)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
