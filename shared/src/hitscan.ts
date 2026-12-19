@@ -4,7 +4,7 @@ import { MAX_PENETRATIONS, PENETRATION_DAMAGE_KEEP } from './weapons.js';
 
 /** Server-side bullet tracing: world boxes with wall penetration, then player hitboxes. */
 
-export type HitPart = 'head' | 'chest' | 'stomach' | 'legs';
+export type HitPart = 'head' | 'chest' | 'arms' | 'stomach' | 'legs';
 export type P3 = [number, number, number];
 
 export interface HitTarget {
@@ -13,6 +13,8 @@ export interface HitTarget {
   y: number;
   z: number;
   crouch: boolean;
+  /** Facing (radians, 0 = looking down -Z). Hitboxes turn with the body. */
+  yaw?: number;
 }
 
 export interface TraceHit {
@@ -35,33 +37,77 @@ export interface TraceResult {
   end: P3;
 }
 
-const CROUCH_SCALE = PLAYER_CROUCH_HEIGHT / PLAYER_HEIGHT;
+/** How far the body drops when crouching (matches the collision height and the 3D model). */
+export const CROUCH_DROP = PLAYER_HEIGHT - PLAYER_CROUCH_HEIGHT;
 
 export function eyeHeight(crouch: boolean): number {
-  return crouch ? EYE_HEIGHT * CROUCH_SCALE : EYE_HEIGHT;
+  return crouch ? EYE_HEIGHT - CROUCH_DROP : EYE_HEIGHT;
 }
 
-/** Hitbox parts relative to the feet: [part, y0, y1, halfWidth]. */
-const PARTS: [HitPart, number, number, number][] = [
-  ['head', 1.5, 1.82, 0.14],
-  ['chest', 1.14, 1.5, 0.27],
-  ['stomach', 0.86, 1.14, 0.22],
-  ['legs', 0, 0.86, 0.2],
+/**
+ * Hitboxes in the player's own frame (facing -Z, feet at 0), shaped like the character model in its
+ * firing stance: [part, minX, maxX, minY, maxY, minZ, maxZ].
+ */
+const STAND: [HitPart, number, number, number, number, number, number][] = [
+  ['head', -0.115, 0.115, 1.53, 1.84, -0.13, 0.12],
+  ['chest', -0.23, 0.23, 1.13, 1.53, -0.15, 0.15],
+  ['arms', -0.27, 0.2, 1.22, 1.44, -0.56, -0.15],
+  ['stomach', -0.2, 0.2, 0.87, 1.13, -0.13, 0.13],
+  ['legs', -0.22, 0.22, 0.0, 0.87, -0.15, 0.15],
+];
+/** Crouched: upper body drops by CROUCH_DROP, thighs come forward. */
+const CROUCH: [HitPart, number, number, number, number, number, number][] = [
+  ...STAND.filter((p) => p[0] !== 'legs').map(
+    ([part, x0, x1, y0, y1, z0, z1]) =>
+      [part, x0, x1, y0 - CROUCH_DROP, y1 - CROUCH_DROP, z0, z1] as [
+        HitPart,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ],
+  ),
+  ['legs', -0.22, 0.22, 0.0, 0.3, -0.42, 0.18],
 ];
 
+/** Hitboxes in the target's local frame (use with `toLocal`). */
+export function localHitboxes(crouch: boolean): { part: HitPart; box: AABB }[] {
+  return (crouch ? CROUCH : STAND).map(([part, minX, maxX, minY, maxY, minZ, maxZ]) => ({
+    part,
+    box: { minX, maxX, minY, maxY, minZ, maxZ },
+  }));
+}
+
+/** World-space boxes (for debugging/drawing; only exact when yaw is 0). */
 export function hitboxes(t: HitTarget): { part: HitPart; box: AABB }[] {
-  const k = t.crouch ? CROUCH_SCALE : 1;
-  return PARTS.map(([part, y0, y1, w]) => ({
+  return localHitboxes(t.crouch).map(({ part, box }) => ({
     part,
     box: {
-      minX: t.x - w,
-      maxX: t.x + w,
-      minY: t.y + y0 * k,
-      maxY: t.y + y1 * k,
-      minZ: t.z - w,
-      maxZ: t.z + w,
+      minX: t.x + box.minX,
+      maxX: t.x + box.maxX,
+      minY: t.y + box.minY,
+      maxY: t.y + box.maxY,
+      minZ: t.z + box.minZ,
+      maxZ: t.z + box.maxZ,
     },
   }));
+}
+
+/** Ray origin/direction expressed in a target's local frame (undo position and yaw). */
+function toLocal(t: HitTarget, o: P3, d: P3): [P3, P3] {
+  const yaw = t.yaw ?? 0;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const ox = o[0] - t.x;
+  const oy = o[1] - t.y;
+  const oz = o[2] - t.z;
+  // inverse rotation about Y by yaw
+  return [
+    [ox * c - oz * s, oy, ox * s + oz * c],
+    [d[0] * c - d[2] * s, d[1], d[0] * s + d[2] * c],
+  ];
 }
 
 /** Slab test. Returns [tEnter, tExit, axis of entry (0..2), sign] or null. */
@@ -132,8 +178,9 @@ export function traceBullet(
   let best: { id: number; part: HitPart; t: number } | null = null;
   for (const tg of targets) {
     if (skip(tg.id)) continue;
-    for (const { part, box } of hitboxes(tg)) {
-      const r = rayBox(o, d, box, range);
+    const [lo, ld] = toLocal(tg, o, d);
+    for (const { part, box } of localHitboxes(tg.crouch)) {
+      const r = rayBox(lo, ld, box, range);
       if (r && (!best || r[0] < best.t)) best = { id: tg.id, part, t: r[0] };
     }
   }

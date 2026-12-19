@@ -115,6 +115,8 @@ const angDiff = (a: number, b: number) => {
 export class BotAI {
   private brains = new Map<string, Brain>();
   private plan = { round: -1, site: 'A' as SiteId };
+  /** Defenders' callout: "they're at A!" — the others rotate there. */
+  private callout: { site: SiteId; until: number; round: number } | null = null;
   private now = 0;
 
   constructor(private readonly room: Room) {}
@@ -224,7 +226,6 @@ export class BotAI {
     let stopHere = false;
     if (match && (match.phase === 'live' || match.phase === 'planted')) {
       const core = match.core;
-      const siteZone = room.map.sites[b.site];
       if (p.team === ATTACKERS) {
         if (core.status === 'carried' && core.carrier === p.id) {
           const z = room.map.sites[this.plan.site];
@@ -249,7 +250,16 @@ export class BotAI {
             stopHere = true;
             action = Btn.Use;
           } else goal = core.pos;
-        } else goal = this.zoneGoal(g, siteZone, `site${b.site}`, b, false);
+        } else {
+          // rotate to the site a teammate called out
+          const call = this.callout;
+          if (call && call.round === match.round && this.now < call.until && b.site !== call.site) {
+            b.site = call.site;
+            b.holdNode = -1;
+            b.path = [];
+          }
+          goal = this.zoneGoal(g, room.map.sites[b.site], `site${b.site}`, b, false);
+        }
       }
     } else if (!match) {
       // lobby warm-up: wander around
@@ -377,6 +387,23 @@ export class BotAI {
         buttons |= Btn.Reload;
     }
     push(buttons, slot);
+  }
+
+  /** A defender saw an attacker: tell the team which site they are pushing. */
+  private callOut(enemy: Player): void {
+    const m = this.room.match;
+    if (!m) return;
+    const site = (['A', 'B'] as SiteId[])
+      .map((id) => {
+        const z = this.room.map.sites[id];
+        const cx = (z.min[0] + z.max[0]) / 2;
+        const cz = (z.min[2] + z.max[2]) / 2;
+        return { id, d: Math.hypot(enemy.move.x - cx, enemy.move.z - cz) };
+      })
+      .sort((a, b) => a.d - b.d)[0];
+    // only when they are clearly heading for that site
+    if (site.d > 30) return;
+    this.callout = { site: site.id, until: this.now + 20000, round: m.round };
   }
 
   private planRound(): void {
@@ -550,6 +577,7 @@ export class BotAI {
       }
       b.lastSeen = this.now;
       b.lastSeenPos = [best.move.x, best.move.y, best.move.z];
+      if (p.team === DEFENDERS && this.room.match) this.callOut(best);
     } else if (b.target && this.now - b.lastSeen > 1500) {
       b.target = null;
     } else if (b.target) {

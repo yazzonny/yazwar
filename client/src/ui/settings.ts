@@ -1,3 +1,4 @@
+import { DEFAULT_CROSS, type CrossSettings } from './crosshair';
 /** Player settings, saved in localStorage. */
 
 export type Action =
@@ -45,8 +46,11 @@ export interface Settings {
   volume: number;
   sfx: number;
   ambient: number;
-  crossColor: string;
-  crossSize: number;
+  /** @deprecated kept for old saved settings; see `cross`. */
+  crossColor?: string;
+  /** @deprecated */
+  crossSize?: number;
+  cross: CrossSettings;
   quality: 'low' | 'medium' | 'high';
   keys: Record<Action, string>;
 }
@@ -63,8 +67,7 @@ function defaults(): Settings {
     volume: 0.7,
     sfx: 1,
     ambient: 0.6,
-    crossColor: '#7cff6b',
-    crossSize: 1,
+    cross: { ...DEFAULT_CROSS },
     quality: 'medium',
     keys: { ...DEFAULT_KEYS },
   };
@@ -79,7 +82,15 @@ export function settings(): Settings {
     const raw = localStorage.getItem('yazwar.settings');
     if (raw) {
       const s = JSON.parse(raw) as Partial<Settings>;
-      current = { ...d, ...s, keys: { ...d.keys, ...(s.keys ?? {}) } };
+      // older saves had only colour + size: turn them into the full crosshair settings
+      const cross: CrossSettings = s.cross
+        ? { ...DEFAULT_CROSS, ...s.cross }
+        : {
+            ...DEFAULT_CROSS,
+            color: s.crossColor ?? DEFAULT_CROSS.color,
+            len: Math.round(DEFAULT_CROSS.len * (s.crossSize ?? 1)),
+          };
+      current = { ...d, ...s, keys: { ...d.keys, ...(s.keys ?? {}) }, cross };
     }
   } catch {
     /* corrupted settings: use defaults */

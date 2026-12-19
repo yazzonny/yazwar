@@ -25,6 +25,8 @@ const AR = {
   room_full: 'الغرفة ممتلئة (12 لاعب)',
   bad_password: 'كلمة السر غير صحيحة',
   kicked: 'تم طردك من الغرفة',
+  server_busy: 'السيرفر مشغول حالياً، جرّب بعد قليل',
+  room_crashed: 'حصل خطأ في الغرفة وتم إغلاقها، أنشئ غرفة جديدة',
   team_full: 'الفريق ممتلئ (6 لاعبين)',
   lobby: 'اللوبي',
   copy_link: 'نسخ الرابط',
@@ -118,6 +120,15 @@ const AR = {
   ambient_volume: 'الأصوات المحيطة',
   crosshair_color: 'لون علامة التصويب',
   crosshair_size: 'حجم علامة التصويب',
+  crosshair: 'علامة التصويب',
+  xh_len: 'الطول',
+  xh_thick: 'السماكة',
+  xh_gap: 'المسافة من المركز',
+  xh_alpha: 'الشفافية',
+  xh_dot: 'نقطة بالنص',
+  xh_outline: 'إطار أسود',
+  xh_dynamic: 'تتحرك مع الدقة',
+  xh_t: 'شكل T',
   graphics: 'جودة الرسوميات',
   low: 'منخفضة',
   medium: 'متوسطة',
@@ -147,6 +158,7 @@ const AR = {
   act_chat_all: 'دردشة الكل',
   how_text: `<b>الهدف:</b> الصقور يزرعون <b>الشحنة</b> في موقع A أو B، والعقارب يمنعونهم أو يفككونها.
 <br><b>الجولة:</b> 15 ث شراء (أنت مجمّد) ← 105 ث قتال ← بعد الزرع 40 ث حتى الانفجار. التفكيك 10 ث (5 ث مع عدة التفكيك). أول فريق يفوز بـ 8 جولات يربح، وتتبدل الفرق بعد الجولة 7.
+<br><b>الإصابات:</b> رصاصة بالرأس = قتل فوري بأي سلاح (حتى مع الخوذة). الصدر والذراعين ×1، البطن ×1.25، الأرجل ×0.75. الارتداد يرفع نظرك فترى دائماً أين تذهب الطلقة — اسحب الفأرة للأسفل لتتحكم بالرشق.
 <br><b>المال:</b> تبدأ بـ $800. الفوز $3250، الخسارة $1400 وتزيد $500 مع كل خسارة متتالية. مكافأة على كل قتل.
 <br><b>الأزرار:</b> WASD حركة · Space قفز · Ctrl انحناء · Shift مشي هادئ · الفأرة اليسرى إطلاق · اليمنى منظار/رشقة · R تذخير · 1-4 الأسلحة · Q السابق · B الشراء · E زرع/تفكيك · G رمي · Tab النتائج · Enter دردشة`,
 };
@@ -176,6 +188,8 @@ const EN: Dict = {
   room_full: 'Room is full (12 players)',
   bad_password: 'Wrong password',
   kicked: 'You were kicked from the room',
+  server_busy: 'The server is busy, try again shortly',
+  room_crashed: 'The room hit an error and was closed, create a new one',
   team_full: 'Team is full (6 players)',
   lobby: 'Lobby',
   copy_link: 'Copy link',
@@ -264,6 +278,15 @@ const EN: Dict = {
   ambient_volume: 'Ambient sounds',
   crosshair_color: 'Crosshair colour',
   crosshair_size: 'Crosshair size',
+  crosshair: 'Crosshair',
+  xh_len: 'Length',
+  xh_thick: 'Thickness',
+  xh_gap: 'Gap',
+  xh_alpha: 'Opacity',
+  xh_dot: 'Centre dot',
+  xh_outline: 'Outline',
+  xh_dynamic: 'Dynamic',
+  xh_t: 'T-style',
   graphics: 'Graphics quality',
   low: 'Low',
   medium: 'Medium',
@@ -292,6 +315,7 @@ const EN: Dict = {
   act_chat_all: 'All chat',
   how_text: `<b>Goal:</b> Saqr plant <b>the Core</b> at site A or B; Aqrab stop them or defuse it.
 <br><b>Round:</b> 15 s buy time (frozen) → 105 s fight → after a plant, 40 s until it explodes. Defusing takes 10 s (5 s with a kit). First to 8 round wins takes the match; teams swap after round 7.
+<br><b>Hits:</b> a bullet in the head kills instantly with any gun (even through a helmet). Chest and arms ×1, stomach ×1.25, legs ×0.75. Recoil kicks your view so the crosshair always shows where shots go — pull the mouse down to control a spray.
 <br><b>Money:</b> start with $800. Win $3250, lose $1400 (+$500 per loss in a row). Every kill pays.
 <br><b>Keys:</b> WASD move · Space jump · Ctrl crouch · Shift walk · Left mouse fire · Right mouse scope/burst · R reload · 1-4 weapons · Q last · B buy · E plant/defuse · G drop · Tab scores · Enter chat`,
 };

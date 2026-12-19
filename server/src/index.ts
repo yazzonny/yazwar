@@ -20,6 +20,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST = resolve(process.env.CLIENT_DIST ?? join(here, '..', '..', 'client', 'dist'));
 
 const rooms = new Map<string, Room>();
+/** Abuse limits (a small server should never get near these in normal play). */
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 200;
+const MAX_SOCKETS = Number(process.env.MAX_SOCKETS) || 1000;
+const MAX_SOCKETS_PER_IP = Number(process.env.MAX_SOCKETS_PER_IP) || 16;
+/** Messages per second a client may send (inputs ~60/s + pings + chat). */
+const MAX_MSGS_PER_SEC = 240;
+const socketsPerIp = new Map<string, number>();
 /** Enables test-only messages (teleport). Never set this in production. */
 const DEBUG = process.env.YAZWAR_DEBUG === '1';
 
@@ -87,7 +94,18 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
   createReadStream(file).pipe(res);
 }
 
-const http = createServer(serveStatic);
+const http = createServer((req, res) => {
+  try {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    serveStatic(req, res);
+  } catch (e) {
+    // e.g. a malformed URL (%E0%A4%A): answer 400 instead of crashing the whole server
+    if (!res.headersSent) res.writeHead(400, { 'content-type': 'text/plain' });
+    res.end('bad request');
+    if (!(e instanceof URIError)) console.error('[http] error:', e);
+  }
+});
 
 // ---------------- WebSocket ----------------
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024 });
@@ -96,14 +114,49 @@ function send(ws: WebSocket, msg: ServerMsg): void {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
 }
 
-wss.on('connection', (ws) => {
+const alive = new WeakMap<WebSocket, boolean>();
+
+wss.on('connection', (ws, req) => {
   let room: Room | null = null;
   let player: Player | null = null;
+  // proxies (Render, Fly) put the real client address in x-forwarded-for
+  const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '?')
+    .split(',')[0]
+    .trim();
+  const n = (socketsPerIp.get(ip) ?? 0) + 1;
+  if (wss.clients.size > MAX_SOCKETS || n > MAX_SOCKETS_PER_IP) {
+    send(ws, { t: 'error', message: 'server_busy' });
+    ws.close(1013, 'busy');
+    return;
+  }
+  socketsPerIp.set(ip, n);
+  alive.set(ws, true);
+  ws.on('pong', () => alive.set(ws, true));
+  let msgCount = 0;
+  let msgWindow = Date.now();
 
   ws.on('message', (data) => {
+    try {
+      // flood guard
+      const now = Date.now();
+      if (now - msgWindow >= 1000) {
+        msgWindow = now;
+        msgCount = 0;
+      }
+      if (++msgCount > MAX_MSGS_PER_SEC) {
+        ws.close(1008, 'flood');
+        return;
+      }
+      handleMessage(data);
+    } catch (e) {
+      console.error(`[ws] error handling a message${room ? ` in room ${room.code}` : ''}:`, e);
+    }
+  });
+
+  function handleMessage(data: unknown): void {
     let raw: unknown;
     try {
-      raw = JSON.parse(data.toString());
+      raw = JSON.parse(String(data));
     } catch {
       return;
     }
@@ -115,6 +168,10 @@ wss.on('connection', (ws) => {
         if (player) return;
         const code = msg.room.toUpperCase().trim();
         if (code === '') {
+          if (rooms.size >= MAX_ROOMS) {
+            send(ws, { t: 'error', message: 'server_busy' });
+            return;
+          }
           room = createRoom({ map: msg.map ?? DEFAULT_MAP, password: msg.password, practice: msg.practice });
         } else {
           room = rooms.get(code) ?? null;
@@ -167,15 +224,55 @@ wss.on('connection', (ws) => {
         if (room && player) room.handle(player, msg);
         break;
     }
-  });
+  }
 
   ws.on('close', () => {
-    if (room && player) {
-      console.log(`[room ${room.code}] ${player.name} disconnected`);
-      room.disconnect(player);
+    const left = (socketsPerIp.get(ip) ?? 1) - 1;
+    if (left <= 0) socketsPerIp.delete(ip);
+    else socketsPerIp.set(ip, left);
+    try {
+      if (room && player && player.socket === ws) {
+        console.log(`[room ${room.code}] ${player.name} disconnected`);
+        room.disconnect(player);
+      }
+    } catch (e) {
+      console.error('[ws] error on close:', e);
     }
   });
+  ws.on('error', (e) => console.warn('[ws] socket error:', e.message));
 });
+
+// Heartbeat: drop connections that stopped answering (dead Wi-Fi, closed laptop…) so their slot frees up.
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (alive.get(ws) === false) {
+      ws.terminate();
+      continue;
+    }
+    alive.set(ws, false);
+    try {
+      ws.ping();
+    } catch {
+      /* socket already closing */
+    }
+  }
+}, 15000);
+wss.on('close', () => clearInterval(heartbeat));
+
+// Never let one unexpected error take every room down.
+process.on('uncaughtException', (e) => console.error('[server] uncaught exception:', e));
+process.on('unhandledRejection', (e) => console.error('[server] unhandled rejection:', e));
+
+// Graceful shutdown (Render/Fly send SIGTERM when deploying a new version).
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    console.log(`[server] ${sig}: closing ${rooms.size} room(s)`);
+    for (const r of rooms.values()) r.stop();
+    for (const ws of wss.clients) ws.close(1012, 'restarting');
+    http.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  });
+}
 
 http.listen(PORT, () => {
   console.log(`YAZWAR server listening on http://localhost:${PORT}  (ws path /ws)`);

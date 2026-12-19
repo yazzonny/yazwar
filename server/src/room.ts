@@ -135,7 +135,7 @@ export type JoinResult = { ok: true; player: Player } | { ok: false; error: stri
 
 interface HistoryEntry {
   time: number;
-  pos: Map<number, { x: number; y: number; z: number; crouch: boolean; alive: boolean }>;
+  pos: Map<number, { x: number; y: number; z: number; yaw: number; crouch: boolean; alive: boolean }>;
 }
 
 /** One game room: owns its players and runs the authoritative simulation. */
@@ -160,6 +160,7 @@ export class Room {
   private autoStartAt = 0;
   private botNameIdx = 0;
   private lastBoard = 0;
+  private errors = 0;
   private readonly banned = new Set<string>();
   private lobbyDirty = true;
   private readonly history: HistoryEntry[] = [];
@@ -198,7 +199,20 @@ export class Room {
       // catch up if the event loop was late, but never spiral
       let steps = 0;
       while (acc >= intervalMs && steps < 5) {
-        this.update(intervalMs / 1000);
+        try {
+          this.update(intervalMs / 1000);
+          this.errors = Math.max(0, this.errors - 0.01);
+        } catch (e) {
+          // one bad tick must not crash the server; a room that keeps failing is closed
+          this.errors++;
+          console.error(`[room ${this.code}] tick error:`, e);
+          if (this.errors > 20) {
+            console.error(`[room ${this.code}] too many errors, closing the room`);
+            this.broadcast({ t: 'error', message: 'room_crashed' });
+            this.onEmpty(this);
+            return;
+          }
+        }
         acc -= intervalMs;
         steps++;
       }
@@ -766,7 +780,14 @@ export class Room {
   private recordHistory(time: number): void {
     const pos: HistoryEntry['pos'] = new Map();
     for (const p of this.players.values())
-      pos.set(p.num, { x: p.move.x, y: p.move.y, z: p.move.z, crouch: p.move.crouch, alive: p.alive });
+      pos.set(p.num, {
+        x: p.move.x,
+        y: p.move.y,
+        z: p.move.z,
+        yaw: p.yaw,
+        crouch: p.move.crouch,
+        alive: p.alive,
+      });
     this.history.push({ time, pos });
     while (this.history.length > 2 && this.history[0].time < time - HISTORY_MS) this.history.shift();
   }
@@ -799,9 +820,11 @@ export class Room {
           y: pa.y + (pb.y - pa.y) * k,
           z: pa.z + (pb.z - pa.z) * k,
           crouch: k < 0.5 ? pa.crouch : pb.crouch,
+          yaw: pa.yaw + angleDelta(pa.yaw, pb.yaw) * k,
         });
-      } else if (pa && pa.alive) out.push({ id: p.num, x: pa.x, y: pa.y, z: pa.z, crouch: pa.crouch });
-      else out.push({ id: p.num, x: p.move.x, y: p.move.y, z: p.move.z, crouch: p.move.crouch });
+      } else if (pa && pa.alive)
+        out.push({ id: p.num, x: pa.x, y: pa.y, z: pa.z, crouch: pa.crouch, yaw: pa.yaw });
+      else out.push({ id: p.num, x: p.move.x, y: p.move.y, z: p.move.z, crouch: p.move.crouch, yaw: p.yaw });
     }
     return out;
   }
@@ -1004,4 +1027,12 @@ function sanitizeName(name: string): string {
     .join('')
     .trim()
     .slice(0, 16);
+}
+
+/** Shortest signed difference b - a between two angles. */
+function angleDelta(a: number, b: number): number {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
 }

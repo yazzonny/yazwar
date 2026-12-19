@@ -1,5 +1,7 @@
 import { WEAPONS, type Team, type WeaponId } from '@yazwar/shared';
+import { applyCrosshair, crosshairMarkup } from './ui/crosshair';
 import { getLang, t } from './ui/i18n';
+import { settings } from './ui/settings';
 
 function weaponName(id: string): string {
   const d = (WEAPONS as Record<string, { nameAr: string; nameEn: string }>)[id];
@@ -18,7 +20,11 @@ export class Hud {
   private res = $('ammo-res');
   private wname = $('weapon-name');
   private wmode = $('weapon-mode');
-  private cross = $('crosshair');
+  private cross = (() => {
+    const el = $('crosshair');
+    crosshairMarkup(el);
+    return el;
+  })();
   private hit = $('hitmarker');
   private flash = $('damage-flash');
   private dirs = $('dmg-dirs');
@@ -69,14 +75,17 @@ export class Hud {
   }
 
   /** Crosshair gap in pixels from the spread cone. */
-  setCrosshair(gapPx: number, visible: boolean): void {
+  /** `spreadPx`: how far the inaccuracy cone reaches on screen (dynamic crosshairs open by this much). */
+  setCrosshair(spreadPx: number, visible: boolean): void {
     this.cross.classList.toggle('hidden', !visible);
-    const g = Math.round(Math.min(80, gapPx));
-    if (g !== this.last.gap) {
-      this.last.gap = g;
-      this.cross.style.setProperty('--gap', `${g}px`);
+    const c = settings().cross;
+    const key = `${Math.round(spreadPx)}|${JSON.stringify(c)}`;
+    if (key !== this.crossKey) {
+      this.crossKey = key;
+      applyCrosshair(this.cross, c, spreadPx);
     }
   }
+  private crossKey = '';
 
   setScope(on: boolean): void {
     this.scope.classList.toggle('on', on);

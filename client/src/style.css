@@ -101,53 +101,6 @@ body.in-match #info {
 }
 
 /* ---------- combat HUD ---------- */
-#crosshair {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  --gap: 6px;
-  --len: 7px;
-}
-#crosshair i {
-  position: absolute;
-  background: var(--cc, #7cff6b);
-  box-shadow: 0 0 0 1px #000a;
-}
-#crosshair .t,
-#crosshair .b {
-  width: 2px;
-  height: var(--len);
-  left: -1px;
-}
-#crosshair .t {
-  bottom: var(--gap);
-}
-#crosshair .b {
-  top: var(--gap);
-}
-#crosshair .l,
-#crosshair .r {
-  height: 2px;
-  width: var(--len);
-  top: -1px;
-}
-#crosshair .l {
-  right: var(--gap);
-}
-#crosshair .r {
-  left: var(--gap);
-}
-#crosshair b {
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  left: -1px;
-  top: -1px;
-  background: var(--cc, #7cff6b);
-}
-#crosshair {
-  transform: scale(var(--cs, 1));
-}
 #crosshair.hidden {
   display: none;
 }
@@ -1137,4 +1090,93 @@ body.in-match #info {
 }
 .lobby-team > *:not(.team-art) {
   position: relative;
+}
+
+/* ---------- crosshair (CS-style, fully adjustable) ---------- */
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+#crosshair.hidden {
+  display: none;
+}
+.xhair {
+  --gap: 3px;
+  --len: 7px;
+  --th: 2px;
+  --cc: #7cff6b;
+  --ol: 1px;
+  width: 0;
+  height: 0;
+}
+.xhair i {
+  position: absolute;
+  display: var(--lines, block);
+  background: var(--cc);
+  box-shadow: 0 0 0 var(--ol) #000c;
+}
+.xhair .t,
+.xhair .b {
+  width: var(--th);
+  height: var(--len);
+  left: calc(var(--th) / -2);
+}
+.xhair .t {
+  bottom: var(--gap);
+}
+.xhair .b {
+  top: var(--gap);
+}
+.xhair .l,
+.xhair .r {
+  height: var(--th);
+  width: var(--len);
+  top: calc(var(--th) / -2);
+}
+.xhair .l {
+  right: var(--gap);
+}
+.xhair .r {
+  left: var(--gap);
+}
+.xhair b {
+  position: absolute;
+  display: var(--dot, none);
+  width: var(--th);
+  height: var(--th);
+  left: calc(var(--th) / -2);
+  top: calc(var(--th) / -2);
+  background: var(--cc);
+  box-shadow: 0 0 0 var(--ol) #000c;
+}
+.xhair.tstyle .t {
+  display: none;
+}
+.xh-preview {
+  position: relative;
+  height: 130px;
+  border-radius: 10px;
+  margin: 6px 0 10px;
+  background: linear-gradient(180deg, #6f9fd8 0%, #a9c6e6 45%, #8b8274 46%, #5f574c 100%);
+  overflow: hidden;
+}
+.xh-preview .xhair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+.xh-presets {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.xh-controls .chips {
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.xh-colors {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
 }

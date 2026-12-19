@@ -4,11 +4,10 @@ import {
   Btn,
   DEFENDERS,
   DEFUSE_RANGE,
+  CROUCH_DROP,
   EYE_HEIGHT,
   FROZEN_BUTTONS,
   INPUT_DT,
-  PLAYER_CROUCH_HEIGHT,
-  PLAYER_HEIGHT,
   SlotKey,
   WEAPONS,
   buildCollisionWorld,
@@ -19,6 +18,7 @@ import {
   eyeHeight,
   getMap,
   rayBox,
+  recoilAt,
   stepMovement,
   stepWeapon,
   traceBullet,
@@ -70,7 +70,6 @@ const copyBtn = document.getElementById('copy-link') as HTMLButtonElement;
 const teamEl = document.getElementById('team') as HTMLSpanElement;
 const locationEl = document.getElementById('location') as HTMLDivElement;
 const mapNameEl = document.getElementById('map-name') as HTMLSpanElement;
-const crosshairEl = document.getElementById('crosshair') as HTMLDivElement;
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -170,8 +169,6 @@ onSettings((s) => {
 function applySettings(s: Settings): void {
   sound.setVolume(s.volume * s.sfx);
   ambience.setVolume(s.ambient);
-  crosshairEl.style.setProperty('--cc', s.crossColor);
-  crosshairEl.style.setProperty('--cs', String(s.crossSize));
 }
 
 function lockPointer(): void {
@@ -477,7 +474,9 @@ net.on((msg) => {
         chat.notice(t(key));
         break;
       }
-      if (key === 'room_not_found' || key === 'bad_password' || key === 'room_full' || key === 'kicked') {
+      if (
+        ['room_not_found', 'bad_password', 'room_full', 'kicked', 'server_busy', 'room_crashed'].includes(key)
+      ) {
         // back to the menu with the error shown
         sessionStorage.removeItem(`yazwar.token.${joinOpts?.room ?? ''}`);
         void backToMenu(key);
@@ -585,7 +584,7 @@ function remoteTargets(): HitTarget[] {
   for (const rp of remotes.all()) {
     if (!rp.alive || rp.team === selfTeam) continue;
     const p = rp.group.position;
-    out.push({ id: rp.num, x: p.x, y: p.y, z: p.z, crouch: rp.crouch });
+    out.push({ id: rp.num, x: p.x, y: p.y, z: p.z, crouch: rp.crouch, yaw: rp.group.rotation.y });
   }
   return out;
 }
@@ -732,6 +731,28 @@ function currentHint(): string {
   return '';
 }
 
+// ---------- Recoil view punch ----------
+const punch = { pitch: 0, yaw: 0 };
+function updatePunch(dt: number): void {
+  let tp = 0;
+  let ty = 0;
+  if (ws && alive) {
+    const def = currentDef(ws);
+    const since = ws.t - ws.lastShot;
+    if (def.kind !== 'melee' && def.kind !== 'grenade' && since < def.recoverTime && ws.shotIndex > 0) {
+      // same pattern the shots use; it recovers back to the centre after you stop firing
+      const [rp, ry] = recoilAt(def, ws.shotIndex - 1);
+      const f = 1 - since / def.recoverTime;
+      const k = f * f * (3 - 2 * f);
+      tp = rp * k;
+      ty = ry * k;
+    }
+  }
+  const a = Math.min(1, dt * 30);
+  punch.pitch += (tp - punch.pitch) * a;
+  punch.yaw += (ty - punch.yaw) * a;
+}
+
 // ---------- Main loop ----------
 let last = performance.now();
 let inputAcc = 0;
@@ -811,7 +832,7 @@ function frame(now: number): void {
 
   // camera: own eyes, spectated teammate, or the death camera
   crouchT += ((self.crouch ? 1 : 0) - crouchT) * Math.min(1, dt * 12);
-  let eye = EYE_HEIGHT - crouchT * (PLAYER_HEIGHT - PLAYER_CROUCH_HEIGHT) * (EYE_HEIGHT / PLAYER_HEIGHT);
+  let eye = EYE_HEIGHT - crouchT * CROUCH_DROP; // same eye height the server shoots from
   let roll = 0;
   let spectating: RemotePlayer | null = null;
   if (!alive) {
@@ -831,7 +852,9 @@ function frame(now: number): void {
     camera.rotation.set(spectating.pitch, spectating.group.rotation.y, 0);
   } else {
     camera.position.set(self.x, self.y + eye, self.z);
-    camera.rotation.set(input.pitch, input.yaw, roll);
+    // view punch: the view follows the gun's recoil, so the crosshair always shows where the bullets go
+    updatePunch(dt);
+    camera.rotation.set(input.pitch + punch.pitch, input.yaw - punch.yaw, roll);
   }
   if (fx.shake > 0) {
     const s = fx.shake * 0.06;
@@ -875,9 +898,9 @@ function frame(now: number): void {
               : 'Semi';
     hud.setAmmo(h.id, h.mag, h.reserve, ws.reloadUntil > 0 ? (ar ? 'تذخير…' : 'Reloading…') : mode);
     const spread = currentSpread(ws, moveCtx());
-    const gap =
-      3 + (Math.tan(spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * (window.innerHeight / 2);
-    hud.setCrosshair(gap * settings().crossSize, alive && !scoped && !spectating);
+    const spreadPx =
+      (Math.tan(spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * (window.innerHeight / 2);
+    hud.setCrosshair(spreadPx, alive && !scoped && !spectating);
     if (vm) {
       vm.visible = alive && !scoped;
       vm.reload = ws.reloadUntil > 0 ? 1 - (ws.reloadUntil - ws.t) / def.reloadTime : -1;

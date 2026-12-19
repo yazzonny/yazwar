@@ -9,7 +9,7 @@ import {
 } from './combat.js';
 import { INPUT_DT } from './constants.js';
 import { computeDamage, isBackstab } from './damage.js';
-import { traceBullet, type HitTarget } from './hitscan.js';
+import { eyeHeight, traceBullet, type HitTarget } from './hitscan.js';
 import { Btn, SlotKey, type InputCmd } from './protocol.js';
 import { WEAPONS } from './weapons.js';
 
@@ -95,18 +95,41 @@ describe('hitscan', () => {
     expect(traceBullet([0, 1.3, 0], [0, 0, -1], 100, thin, [target], 0, () => false).hit).toBeNull();
     expect(traceBullet([0, 1.3, 0], [0, 0, -1], 100, thick, [target], 0.5, () => false).hit).toBeNull();
   });
+  it('hitboxes turn with the body: a narrow side profile', () => {
+    // seen from the side (target facing -Z, shooter on its right at +X), the body is only ~0.3 m deep
+    const side: HitTarget = { id: 1, x: 0, y: 0, z: 0, crouch: false, yaw: 0 };
+    const hit = (o: [number, number, number], d: [number, number, number]) =>
+      traceBullet(o, d, 100, [], [side], 0, () => false).hit?.part ?? null;
+    expect(hit([10, 1.3, 0.0], [-1, 0, 0])).toBe('chest');
+    expect(hit([10, 1.3, 0.25], [-1, 0, 0])).toBeNull(); // behind the back: miss
+    // turned 90 degrees, the same shot now crosses the wide side of the body
+    expect(
+      traceBullet([10, 1.3, 0.1], [-1, 0, 0], 100, [], [{ ...side, yaw: Math.PI / 2 }], 0, () => false).hit
+        ?.part,
+    ).toBe('chest');
+    expect(hit([10, 1.3, 0.1], [-1, 0, 0])).toBe('chest');
+    // arms held forward in the firing stance
+    expect(hit([0.0, 1.3, -10], [0, 0, 1])).toBe('arms');
+  });
+  it('crouched hitboxes sit where the crouched model is', () => {
+    const c: HitTarget = { id: 1, x: 0, y: 0, z: -10, crouch: true, yaw: Math.PI };
+    expect(traceBullet([0, eyeHeight(true), 0], [0, 0, -1], 100, [], [c], 0, () => false).hit?.part).toBe(
+      'head',
+    );
+  });
   it('skips teammates', () => {
     expect(traceBullet([0, 1.3, 0], [0, 0, -1], 100, [], [target], 0, (id) => id === 7).hit).toBeNull();
   });
 });
 
 describe('damage', () => {
-  it('headshot multiplier and helmet', () => {
-    const d = WEAPONS.raad;
-    expect(computeDamage(d, 'head', 5, 0, false).health).toBe(144);
-    const helm = computeDamage(d, 'head', 5, 100, true);
-    expect(helm.health).toBeLessThan(144);
-    expect(computeDamage(d, 'head', 5, 100, false).health).toBe(144);
+  it('a bullet in the head always kills, helmet or not, with any gun', () => {
+    for (const id of ['sparrow', 'hornet', 'gnat', 'raad', 'nasr', 'boar'] as const) {
+      expect(computeDamage(WEAPONS[id], 'head', 5, 0, false).health).toBeGreaterThanOrEqual(100);
+      expect(computeDamage(WEAPONS[id], 'head', 150, 100, true).health).toBeGreaterThanOrEqual(100);
+    }
+    // the knife has no headshot bonus
+    expect(computeDamage(WEAPONS.khanjar, 'head', 1, 0, false).health).toBe(35);
   });
   it('falloff beyond range and armour on body', () => {
     const d = WEAPONS.sparrow;

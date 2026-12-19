@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Team } from '@yazwar/shared';
+import { CROUCH_DROP, type Team } from '@yazwar/shared';
 import {
   box,
   cyl,
@@ -135,10 +135,10 @@ export class CharacterModel {
     this.phase += dt * (4 + speed * 1.6);
     const swing = Math.sin(this.phase) * 0.6 * amount * (1 - c * 0.6);
     // knees bend backwards; crouching folds thigh forward and shin back
-    this.legL.pivot.rotation.x = swing + c * 1.1;
-    this.legR.pivot.rotation.x = -swing + c * 1.1;
-    this.legL.lower.rotation.x = -Math.max(0, -Math.sin(this.phase)) * 0.7 * amount - c * 2.0;
-    this.legR.lower.rotation.x = -Math.max(0, Math.sin(this.phase)) * 0.7 * amount - c * 2.0;
+    this.legL.pivot.rotation.x = swing + c * 1.35;
+    this.legR.pivot.rotation.x = -swing + c * 1.35;
+    this.legL.lower.rotation.x = -Math.max(0, -Math.sin(this.phase)) * 0.7 * amount - c * 2.48;
+    this.legR.lower.rotation.x = -Math.max(0, Math.sin(this.phase)) * 0.7 * amount - c * 2.48;
     this.kick = Math.max(0, this.kick - dt * 8);
     this.torso.position.y = 1.0 + Math.abs(Math.cos(this.phase)) * 0.03 * amount;
     this.torso.rotation.x = this.kick * 0.06 + c * 0.15;
@@ -146,8 +146,8 @@ export class CharacterModel {
       this.deadT = Math.min(1, this.deadT + dt * 2.5);
       const e = 1 - (1 - this.deadT) * (1 - this.deadT);
       this.root.rotation.x = -e * (Math.PI / 2 - 0.08);
-      this.root.position.y = -c * 0.43 + e * 0.12;
-    } else this.root.position.y = -c * 0.43;
+      this.root.position.y = -c * CROUCH_DROP + e * 0.12;
+    } else this.root.position.y = -c * CROUCH_DROP; // same drop as the crouched hitboxes
   }
 
   /** Two-handed low-ready hold, rifle angled across the chest like the reference art. */

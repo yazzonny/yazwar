@@ -49,7 +49,7 @@ describe('room combat', () => {
     room.update(1 / 30);
     expect(dummy.hp).toBe(100 - WEAPONS.raad.damage);
     const hit = s.sent.find((m) => m.t === 'hit') as { part: string } | undefined;
-    expect(hit?.part).toBe('chest');
+    expect(['chest', 'arms']).toContain(hit?.part); // facing us in a firing stance: arms are in front
     // keep tapping until dead
     for (let i = 0; i < 20 && dummy.alive; i++) {
       room.queueInputs(me, [...cmds(1, Btn.Fire), ...cmds(14, 0)]);

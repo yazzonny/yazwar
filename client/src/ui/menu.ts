@@ -1,4 +1,5 @@
 import { MAP_IDS, getMap } from '@yazwar/shared';
+import { CROSS_COLORS, CROSS_PRESETS, DEFAULT_CROSS, applyCrosshair, crosshairMarkup } from './crosshair';
 import { getLang, setLang, t, type Lang } from './i18n';
 import {
   COLORS,
@@ -278,24 +279,7 @@ export function settingsForm(onClose: () => void): HTMLElement {
     (v) => (s.ambient = v),
     (v) => `${Math.round(v * 100)}%`,
   );
-  slider(
-    t('crosshair_size'),
-    0.5,
-    2,
-    0.1,
-    () => s.crossSize,
-    (v) => (s.crossSize = v),
-    (v) => `×${v.toFixed(1)}`,
-  );
-
-  const colorRow = el('label', 'set-row');
-  colorRow.appendChild(el('span', '', t('crosshair_color')));
-  const ci = el('input');
-  ci.type = 'color';
-  ci.value = s.crossColor;
-  ci.oninput = () => (s.crossColor = ci.value);
-  colorRow.appendChild(ci);
-  form.appendChild(colorRow);
+  form.appendChild(crosshairEditor(s));
 
   const qRow = el('div', 'set-row');
   qRow.appendChild(el('span', '', t('graphics')));
@@ -337,7 +321,7 @@ export function settingsForm(onClose: () => void): HTMLElement {
   const row = el('div', 'menu-actions');
   const reset = el('button', 'menu-btn', t('reset'));
   reset.onclick = () => {
-    saveSettings({ ...s, keys: { ...DEFAULT_KEYS }, sens: 1, fov: 90, crossColor: '#7cff6b', crossSize: 1 });
+    saveSettings({ ...s, keys: { ...DEFAULT_KEYS }, sens: 1, fov: 90, cross: { ...DEFAULT_CROSS } });
     onClose();
   };
   const back = el('button', 'menu-btn', t('back'));
@@ -350,4 +334,160 @@ export function settingsForm(onClose: () => void): HTMLElement {
   row.append(reset, back, save);
   form.appendChild(row);
   return form;
+}
+
+/** CS-style crosshair editor with a live preview over a game-like background. */
+function crosshairEditor(s: Settings): HTMLElement {
+  const box = el('div', 'xh-editor');
+  box.appendChild(el('div', 'menu-label', t('crosshair')));
+  const preview = el('div', 'xh-preview');
+  const x = el('div');
+  crosshairMarkup(x);
+  preview.appendChild(x);
+  box.appendChild(preview);
+  let demo = 0;
+  const refresh = () => applyCrosshair(x, s.cross, s.cross.dynamic ? demo : 0);
+  // the preview breathes open/closed to show the dynamic mode
+  const timer = window.setInterval(() => {
+    if (!box.isConnected) {
+      clearInterval(timer);
+      return;
+    }
+    demo = (Math.sin(performance.now() / 500) * 0.5 + 0.5) * 14;
+    refresh();
+  }, 50);
+
+  const presets = el('div', 'chips xh-presets');
+  for (const p of CROSS_PRESETS) {
+    const b = el('button', 'chip', getLang() === 'ar' ? p.ar : p.en);
+    b.onclick = (e) => {
+      e.preventDefault();
+      s.cross = { ...DEFAULT_CROSS, ...p.c };
+      rebuild();
+    };
+    presets.appendChild(b);
+  }
+  box.appendChild(presets);
+
+  const controls = el('div', 'xh-controls');
+  box.appendChild(controls);
+  const rebuild = () => {
+    controls.innerHTML = '';
+    const c = s.cross;
+    const range = (
+      label: string,
+      min: number,
+      max: number,
+      step: number,
+      get: () => number,
+      set: (v: number) => void,
+    ) => {
+      const row = el('label', 'set-row');
+      row.appendChild(el('span', '', label));
+      const r = el('input');
+      r.type = 'range';
+      r.min = String(min);
+      r.max = String(max);
+      r.step = String(step);
+      r.value = String(get());
+      const v = el('b', '', String(get()));
+      r.oninput = () => {
+        set(Number(r.value));
+        v.textContent = r.value;
+        refresh();
+      };
+      row.append(r, v);
+      controls.appendChild(row);
+    };
+    range(
+      t('xh_len'),
+      0,
+      20,
+      1,
+      () => c.len,
+      (v) => (c.len = v),
+    );
+    range(
+      t('xh_thick'),
+      1,
+      6,
+      0.5,
+      () => c.thick,
+      (v) => (c.thick = v),
+    );
+    range(
+      t('xh_gap'),
+      -3,
+      12,
+      1,
+      () => c.gap,
+      (v) => (c.gap = v),
+    );
+    range(
+      t('xh_alpha'),
+      0.2,
+      1,
+      0.05,
+      () => c.alpha,
+      (v) => (c.alpha = v),
+    );
+    const toggles = el('div', 'chips');
+    const tog = (label: string, get: () => boolean, set: (v: boolean) => void) => {
+      const b = el('button', `chip ${get() ? 'on' : ''}`, label);
+      b.onclick = (e) => {
+        e.preventDefault();
+        set(!get());
+        b.classList.toggle('on', get());
+        refresh();
+      };
+      toggles.appendChild(b);
+    };
+    tog(
+      t('xh_dot'),
+      () => c.dot,
+      (v) => (c.dot = v),
+    );
+    tog(
+      t('xh_outline'),
+      () => c.outline,
+      (v) => (c.outline = v),
+    );
+    tog(
+      t('xh_dynamic'),
+      () => c.dynamic,
+      (v) => (c.dynamic = v),
+    );
+    tog(
+      t('xh_t'),
+      () => c.tstyle,
+      (v) => (c.tstyle = v),
+    );
+    controls.appendChild(toggles);
+    const colors = el('div', 'xh-colors');
+    for (const col of CROSS_COLORS) {
+      const b = el('button', `swatch ${c.color === col ? 'on' : ''}`);
+      b.style.background = col;
+      b.onclick = (e) => {
+        e.preventDefault();
+        c.color = col;
+        colors.querySelectorAll('.swatch').forEach((q) => q.classList.remove('on'));
+        b.classList.add('on');
+        ci.value = col;
+        refresh();
+      };
+      colors.appendChild(b);
+    }
+    const ci = el('input');
+    ci.type = 'color';
+    ci.value = c.color;
+    ci.oninput = () => {
+      c.color = ci.value;
+      refresh();
+    };
+    colors.appendChild(ci);
+    controls.appendChild(colors);
+    refresh();
+  };
+  rebuild();
+  return box;
 }

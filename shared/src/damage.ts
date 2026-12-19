@@ -6,6 +6,9 @@ export interface DamageResult {
   armor: number;
 }
 
+/** Damage dealt by any bullet to the head (more than full health + armour). */
+export const HEADSHOT_DAMAGE = 200;
+
 export function partMult(part: HitPart): number {
   return part === 'head' ? HEAD_MULT : part === 'stomach' ? STOMACH_MULT : part === 'legs' ? LEG_MULT : 1;
 }
@@ -23,6 +26,9 @@ export function computeDamage(
   factor = 1,
   backstab = false,
 ): DamageResult {
+  // a bullet in the head always kills, helmet or not
+  if (part === 'head' && def.kind !== 'melee' && def.kind !== 'grenade')
+    return { health: HEADSHOT_DAMAGE, armor: 0 };
   let dmg: number;
   if (def.kind === 'melee') dmg = backstab && def.backstab ? def.backstab : def.damage;
   else {
