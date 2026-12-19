@@ -29,7 +29,8 @@ describe('room combat', () => {
     const at = { x: 0, y: 0, z: -30 };
     room.teleport(me, at.x, at.y, at.z + 8, 0);
     room.teleport(dummy, at.x, at.y, at.z, Math.PI);
-    dummy.dummy = false; // freeze it (no AI inputs)
+    dummy.dummy = false;
+    dummy.bot = false; // no AI at all: a still target // freeze it (no AI inputs)
     me.viewTime = clock;
     // aim at chest: pitch toward chest height
     const dy = 1.3 - eyeHeight(false);
@@ -74,6 +75,7 @@ describe('room combat', () => {
     const me = (room.join(fakeSocket().ws, 'a', 0) as { player: ReturnType<Room['addPlayer']> }).player;
     const dummy = [...room.players.values()].find((p) => p.dummy)!;
     dummy.dummy = false;
+    dummy.bot = false; // no AI at all: a still target
     room.teleport(me, 0, 0, -22, 0);
     room.teleport(dummy, 0, 0, -30, 0);
     let seq = 0;
