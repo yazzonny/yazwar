@@ -1064,3 +1064,77 @@ body.in-match #info {
   border-radius: 50%;
   box-shadow: 0 4px 16px #000a;
 }
+
+/* ---------- team art (cut-outs from the reference image) ---------- */
+.menu-hero {
+  position: fixed;
+  bottom: 0;
+  height: 92vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  z-index: 0;
+}
+.menu-hero img {
+  height: calc(100% - 56px);
+  filter: drop-shadow(0 18px 30px #000c);
+  user-select: none;
+}
+.menu-hero.aqrab {
+  left: 2vw;
+}
+.menu-hero.saqr {
+  right: 2vw;
+}
+.menu-hero-name {
+  font-size: 26px;
+  font-weight: 900;
+  text-align: center;
+  text-shadow: 0 3px 10px #000;
+  margin-bottom: 14px;
+}
+.menu-hero.aqrab .menu-hero-name {
+  color: #4fa8f0;
+}
+.menu-hero.saqr .menu-hero-name {
+  color: #e8a33d;
+}
+.menu-hero-name small {
+  display: block;
+  font-size: 14px;
+  color: #ccd;
+  font-weight: 600;
+}
+.menu-card {
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 1100px) {
+  .menu-hero {
+    opacity: 0.35;
+  }
+}
+@media (max-width: 760px) {
+  .menu-hero {
+    display: none;
+  }
+}
+.lobby-team {
+  position: relative;
+  overflow: hidden;
+}
+.team-art {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 4px;
+  height: 240px;
+  opacity: 0.38;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 6px 12px #000);
+}
+.lobby-team > *:not(.team-art) {
+  position: relative;
+}

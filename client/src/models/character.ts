@@ -4,7 +4,9 @@ import {
   box,
   cyl,
   dome,
+  facePatch,
   group,
+  khakiTexture,
   mergeStatic,
   sphere,
   taper,
@@ -57,8 +59,8 @@ export class CharacterModel {
   constructor(readonly team: Team) {
     const pal: Palette =
       team === 'aqrab'
-        ? { pants: texMat(navyCamoTexture()), boots: 0x15161a, gloves: 0x1a1b1f, belt: 0x17181c }
-        : { pants: mat(0xa48c62), boots: 0x5a3c24, gloves: 0x4a3524, belt: 0x3b2c1c };
+        ? { pants: texMat(navyCamoTexture(), 0x8a93a6), boots: 0x15161a, gloves: 0x1a1b1f, belt: 0x17181c }
+        : { pants: texMat(khakiTexture(), 0xd8cdb8), boots: 0x5a4632, gloves: 0x3f2f27, belt: 0x3b2c1c };
 
     this.legL = this.buildLeg(-1, pal);
     this.legR = this.buildLeg(1, pal);
@@ -186,7 +188,7 @@ export class CharacterModel {
     const pivot = group(this.torso, side * 0.28, 0.42, 0);
     const lower = group(pivot, 0, -0.3, 0);
     if (this.team === 'aqrab') {
-      const sleeve = texMat(navyCamoTexture());
+      const sleeve = texMat(navyCamoTexture(), 0x8a93a6);
       sphere(pivot, 0.075, sleeve, 0, -0.01, 0, 1.05, 0.9, 1); // shoulder
       taper(pivot, 0.062, 0.05, 0.24, sleeve, 0, -0.15, 0); // upper arm
       sphere(pivot, 0.08, 0x1e2330, 0, -0.03, 0, 1.0, 0.7, 1.05); // shoulder pad
@@ -207,7 +209,7 @@ export class CharacterModel {
 
   private buildAqrabTorso(): void {
     const t = this.torso;
-    const camo = texMat(navyCamoTexture());
+    const camo = texMat(navyCamoTexture(), 0x8a93a6);
     taper(t, 0.2, 0.165, 0.38, camo, 0, 0.24, 0, 0.62); // jacket body
     sphere(t, 0.2, camo, 0, 0.43, 0, 1.25, 0.45, 0.65); // shoulders
     // plate carrier: front + back plates, cummerbund
@@ -235,12 +237,15 @@ export class CharacterModel {
     taper(t, 0.195, 0.165, 0.38, shirt, 0, 0.24, 0, 0.6); // shirt body
     sphere(t, 0.195, shirt, 0, 0.43, 0, 1.25, 0.45, 0.62); // shoulders
     // chest rig: front panel, side straps, belt
-    box(t, 0.34, 0.26, 0.06, 0x5b5d39, 0, 0.2, -0.12);
-    box(t, 0.06, 0.24, 0.3, 0x4f5131, -0.14, 0.4, 0);
-    box(t, 0.06, 0.24, 0.3, 0x4f5131, 0.14, 0.4, 0);
-    tube(t, 0.18, 0.175, 0.06, 0x4f5131, 0, 0.12, 0, 0.64);
+    box(t, 0.34, 0.26, 0.06, 0x5a5638, 0, 0.2, -0.12);
+    box(t, 0.06, 0.24, 0.3, 0x4c4930, -0.14, 0.4, 0);
+    box(t, 0.06, 0.24, 0.3, 0x4c4930, 0.14, 0.4, 0);
+    tube(t, 0.18, 0.175, 0.06, 0x4c4930, 0, 0.12, 0, 0.64);
+    // bullet loops across the chest (like the reference)
+    for (let i = 0; i < 9; i++)
+      cyl(t, 0.007, 0.04, mat(0xb08a3a, { shiny: true }), -0.1 + i * 0.025, 0.315, -0.155, 'y', 6);
     for (let i = -1; i <= 1; i++) {
-      box(t, 0.095, 0.14, 0.055, 0x666842, i * 0.11, 0.18, -0.16); // mag pouches
+      box(t, 0.095, 0.14, 0.055, 0x625d3e, i * 0.11, 0.18, -0.16); // mag pouches
       box(t, 0.032, 0.05, 0.026, 0x2b2c30, i * 0.11 - 0.02, 0.27, -0.165); // mag tops
       box(t, 0.032, 0.05, 0.026, 0x2b2c30, i * 0.11 + 0.022, 0.27, -0.165);
     }
@@ -252,42 +257,53 @@ export class CharacterModel {
   }
 
   private buildAqrabHead(h: THREE.Group): void {
-    sphere(h, 0.115, 0x18191c, 0, 0.13, 0, 0.95, 1.12, 1.02); // head in balaclava
-    box(h, 0.17, 0.035, 0.03, 0xb98a6a, 0, 0.17, -0.1); // skin strip around eyes
-    box(h, 0.22, 0.07, 0.06, mat(0x22303c, { shiny: true, emissive: 0x081016, rough: 0.12 }), 0, 0.175, -0.1); // goggles
-    tube(h, 0.123, 0.123, 0.02, 0x111111, 0, 0.175, 0.005, 1.05); // goggle strap
-    // ballistic helmet: dome + rim + rails + NVG mount
-    dome(h, 0.15, mat(0x22252b, { rough: 0.6 }), 0, 0.2, 0.01, 1, 0.95, 1.05, 0.52);
-    tube(h, 0.152, 0.15, 0.03, 0x1b1d22, 0, 0.205, 0.01, 1.05);
-    box(h, 0.03, 0.03, 0.14, 0x2d3038, 0.145, 0.24, 0.01); // side rails
-    box(h, 0.03, 0.03, 0.14, 0x2d3038, -0.145, 0.24, 0.01);
-    box(h, 0.07, 0.05, 0.03, 0x2d3038, 0, 0.29, -0.13); // NVG shroud
-    cyl(h, 0.055, 0.045, 0x2a2d33, 0.135, 0.13, 0, 'x', 14); // ear cups
-    cyl(h, 0.055, 0.045, 0x2a2d33, -0.135, 0.13, 0, 'x', 14);
-    box(h, 0.015, 0.015, 0.09, 0x111111, 0.11, 0.07, -0.07); // boom mic
+    // balaclava head, real eyes from the reference art between mask and helmet rim
+    sphere(h, 0.115, 0x25292f, 0, 0.13, 0, 0.95, 1.12, 1.02);
+    facePatch(h, 'face_aqrab.png', 0.106, 0.075, 1.75, 0.172, 1.12);
+    // ballistic helmet: dome + rim + side rails + shroud
+    const shell = mat(0x2b2f35, { rough: 0.55 });
+    dome(h, 0.15, shell, 0, 0.2, 0.012, 1, 0.95, 1.06, 0.52);
+    tube(h, 0.152, 0.15, 0.03, 0x22252b, 0, 0.205, 0.012, 1.06);
+    box(h, 0.03, 0.03, 0.14, 0x373b42, 0.145, 0.24, 0.01); // side rails
+    box(h, 0.03, 0.03, 0.14, 0x373b42, -0.145, 0.24, 0.01);
+    box(h, 0.06, 0.04, 0.025, 0x373b42, 0, 0.33, -0.12); // NVG shroud
+    // ballistic goggles pushed up on the helmet front (like the reference)
+    box(h, 0.24, 0.065, 0.05, mat(0x1c1f24, { rough: 0.5 }), 0, 0.262, -0.135);
+    box(
+      h,
+      0.2,
+      0.045,
+      0.012,
+      mat(0x6f8a99, { shiny: true, rough: 0.08, emissive: 0x0a1418 }),
+      0,
+      0.262,
+      -0.163,
+    ); // lens
+    tube(h, 0.158, 0.156, 0.022, 0x15171a, 0, 0.262, 0.012, 1.06); // strap around the helmet
+    // big ear protectors + boom mic
+    cyl(h, 0.062, 0.055, 0x2f333a, 0.135, 0.13, 0, 'x', 16);
+    cyl(h, 0.062, 0.055, 0x2f333a, -0.135, 0.13, 0, 'x', 16);
+    cyl(h, 0.04, 0.012, 0x1b1d21, 0.167, 0.13, 0, 'x', 16);
+    cyl(h, 0.04, 0.012, 0x1b1d21, -0.167, 0.13, 0, 'x', 16);
+    box(h, 0.012, 0.012, 0.09, 0x111111, 0.11, 0.07, -0.07);
   }
 
   private buildSaqrHead(h: THREE.Group): void {
-    const skin = mat(0xc29672, { rough: 0.55 });
+    const skin = mat(0x9f7661, { rough: 0.55 });
     sphere(h, 0.112, skin, 0, 0.14, 0, 0.93, 1.13, 1.03); // skull
     sphere(h, 0.07, skin, 0, 0.075, -0.035, 1.05, 0.8, 1.0); // jaw
-    dome(h, 0.118, mat(0x2e1f12, { rough: 0.95 }), 0, 0.165, 0.008, 0.97, 1.05, 1.06, 0.42); // hair
+    dome(h, 0.118, mat(0x3a2a1c, { rough: 0.95 }), 0, 0.175, 0.012, 0.97, 1.0, 1.04, 0.4); // hair (back/top)
     sphere(h, 0.022, skin, -0.105, 0.14, 0.0, 0.5, 1, 0.8); // ears
     sphere(h, 0.022, skin, 0.105, 0.14, 0.0, 0.5, 1, 0.8);
-    box(h, 0.03, 0.05, 0.035, skin, 0, 0.14, -0.112); // nose
-    box(h, 0.04, 0.012, 0.012, 0x2b1d12, -0.04, 0.19, -0.105); // brows
-    box(h, 0.04, 0.012, 0.012, 0x2b1d12, 0.04, 0.19, -0.105);
-    sphere(h, 0.014, 0xf2efe8, -0.04, 0.168, -0.1, 1.3, 0.8, 0.6); // eye whites
-    sphere(h, 0.014, 0xf2efe8, 0.04, 0.168, -0.1, 1.3, 0.8, 0.6);
-    sphere(h, 0.008, 0x2a1a10, -0.04, 0.168, -0.108); // irises
-    sphere(h, 0.008, 0x2a1a10, 0.04, 0.168, -0.108);
+    // the real face from the reference art: hair line, brows, eyes, nose
+    facePatch(h, 'face_saqr.png', 0.107, 0.15, 1.6, 0.18, 1.1);
     const scarf = texMat(shemaghTexture());
-    tube(h, 0.112, 0.118, 0.11, scarf, 0, 0.075, -0.004, 1.04); // shemagh over nose and mouth
+    tube(h, 0.113, 0.12, 0.085, scarf, 0, 0.065, -0.004, 1.06); // shemagh over nose and mouth
     tube(h, 0.13, 0.15, 0.1, scarf, 0, -0.02, 0.005, 1.0); // wrapped around the neck
     box(h, 0.17, 0.12, 0.03, scarf, 0, -0.08, -0.13, 0.3); // hanging front fold
-    tube(h, 0.12, 0.12, 0.02, 0x222222, 0, 0.27, 0.0, 0.3); // headset band
-    cyl(h, 0.048, 0.045, 0x2e2e2e, 0.12, 0.14, 0, 'x', 14); // ear cups
-    cyl(h, 0.048, 0.045, 0x2e2e2e, -0.12, 0.14, 0, 'x', 14);
+    tube(h, 0.122, 0.122, 0.022, 0x3b3a33, 0, 0.27, 0.0, 0.3); // headset band
+    cyl(h, 0.052, 0.05, 0x5a5444, 0.12, 0.14, 0, 'x', 16); // olive ear cups (like the reference)
+    cyl(h, 0.052, 0.05, 0x5a5444, -0.12, 0.14, 0, 'x', 16);
     box(h, 0.012, 0.012, 0.09, 0x111111, -0.1, 0.08, -0.07); // mic
   }
 }

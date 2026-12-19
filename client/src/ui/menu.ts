@@ -37,6 +37,23 @@ export function showMenu(prefill?: Partial<JoinOptions>): Promise<JoinOptions> {
 
     const render = (view: 'main' | 'create' | 'join' | 'practice' | 'settings' | 'how', err = '') => {
       root.innerHTML = '';
+      // the two team characters from the reference art, standing either side of the menu
+      for (const team of ['aqrab', 'saqr'] as const) {
+        const hero = el('div', `menu-hero ${team}`);
+        const img = el('img');
+        img.src = `${import.meta.env.BASE_URL}art/${team}.webp`;
+        img.alt = t(team);
+        img.draggable = false;
+        hero.appendChild(img);
+        hero.appendChild(
+          el(
+            'div',
+            'menu-hero-name',
+            `${t(team)}<small>${team === 'aqrab' ? t('defenders') : t('attackers')}</small>`,
+          ),
+        );
+        root.appendChild(hero);
+      }
       const card = el('div', 'menu-card');
       root.appendChild(card);
       card.appendChild(el('h1', 'menu-title', `يازوار <span>YAZWAR</span>`));

@@ -90,7 +90,7 @@ export class LobbyPanel {
       const col = document.createElement('div');
       col.className = `lobby-team ${team}`;
       const members = l.players.filter((p) => p.team === team);
-      col.innerHTML = `<h3>${t(team)} <small>${team === 'saqr' ? t('attackers') : t('defenders')}</small> <span>${members.length}/${MAX_PLAYERS_PER_TEAM}</span></h3>`;
+      col.innerHTML = `<img class="team-art" src="${import.meta.env.BASE_URL}art/${team}.webp" alt="" draggable="false"><h3>${t(team)} <small>${team === 'saqr' ? t('attackers') : t('defenders')}</small> <span>${members.length}/${MAX_PLAYERS_PER_TEAM}</span></h3>`;
       for (let i = 0; i < MAX_PLAYERS_PER_TEAM; i++) {
         const p = members[i];
         const row = document.createElement('div');

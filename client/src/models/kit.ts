@@ -35,9 +35,11 @@ export function mat(
 }
 
 /** Cloth material with a woven normal map. */
-export function texMat(tex: THREE.Texture): THREE.Material {
+export function texMat(tex: THREE.Texture, tint = 0xffffff): THREE.Material {
+  // (art textures load asynchronously; the material updates when they arrive)
   return new THREE.MeshStandardMaterial({
     map: tex,
+    color: tint,
     normalMap: fabricNormal(),
     normalScale: new THREE.Vector2(0.6, 0.6),
     roughness: 0.9,
@@ -172,36 +174,46 @@ function canvasTex(
 }
 
 let plaid: THREE.CanvasTexture | null = null;
-/** Red flannel check for the Saqr shirt. */
+/** Red/black flannel check (colours sampled from the reference art). */
 export function plaidTexture(): THREE.CanvasTexture {
   plaid ??= canvasTex(64, (g, s) => {
-    g.fillStyle = '#8e2a22';
+    g.fillStyle = '#6e2b25';
     g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(25,12,12,0.55)';
-    g.fillRect(0, 20, s, 14);
-    g.fillRect(20, 0, 14, s);
-    g.fillStyle = 'rgba(15,8,8,0.5)';
-    g.fillRect(0, 50, s, 4);
-    g.fillRect(50, 0, 4, s);
-    g.fillStyle = 'rgba(210,150,120,0.25)';
-    g.fillRect(0, 4, s, 2);
-    g.fillRect(4, 0, 2, s);
+    // wide dark bands
+    g.fillStyle = 'rgba(28,18,16,0.72)';
+    g.fillRect(0, 22, s, 16);
+    g.fillRect(22, 0, 16, s);
+    // thin dark lines
+    g.fillStyle = 'rgba(20,12,10,0.55)';
+    g.fillRect(0, 50, s, 3);
+    g.fillRect(50, 0, 3, s);
+    // faded light threads
+    g.fillStyle = 'rgba(205,140,115,0.28)';
+    g.fillRect(0, 6, s, 2);
+    g.fillRect(6, 0, 2, s);
+    g.fillRect(0, 58, s, 1);
+    g.fillRect(58, 0, 1, s);
   });
   return plaid;
 }
 
 let shemagh: THREE.CanvasTexture | null = null;
-/** Beige/brown woven check for the Saqr scarf. */
+/** Sand/brown woven check (colours sampled from the reference art). */
 export function shemaghTexture(): THREE.CanvasTexture {
   shemagh ??= canvasTex(64, (g, s) => {
-    g.fillStyle = '#cbb58c';
+    g.fillStyle = '#b9a47c';
     g.fillRect(0, 0, s, s);
-    g.fillStyle = '#5e4a30';
-    for (let i = 0; i < s; i += 8) {
-      for (let j = 0; j < s; j += 8) if ((i + j) % 16 === 0) g.fillRect(i + 2, j + 2, 4, 4);
-    }
-    g.fillStyle = 'rgba(94,74,48,0.35)';
-    for (let i = 0; i < s; i += 8) {
+    // small houndstooth-like check
+    g.fillStyle = '#4d3c27';
+    for (let i = 0; i < s; i += 8)
+      for (let j = 0; j < s; j += 8) {
+        if ((i / 8 + j / 8) % 2 === 0) {
+          g.fillRect(i, j, 4, 4);
+          g.fillRect(i + 4, j + 2, 2, 2);
+        } else g.fillRect(i + 2, j + 5, 2, 2);
+      }
+    g.fillStyle = 'rgba(77,60,39,0.25)';
+    for (let i = 0; i < s; i += 16) {
       g.fillRect(i, 0, 1, s);
       g.fillRect(0, i, s, 1);
     }
@@ -209,21 +221,31 @@ export function shemaghTexture(): THREE.CanvasTexture {
   return shemagh;
 }
 
-let camo: THREE.CanvasTexture | null = null;
-/** Dark navy digital camo for the Aqrab uniform. */
-export function navyCamoTexture(): THREE.CanvasTexture {
-  camo ??= canvasTex(64, (g, s) => {
-    g.fillStyle = '#2a3142';
-    g.fillRect(0, 0, s, s);
-    const cols = ['#1d2230', '#36405a', '#232a3a'];
-    let seed = 7;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 90; i++) {
-      g.fillStyle = cols[i % 3];
-      g.fillRect(Math.floor(rnd() * 16) * 4, Math.floor(rnd() * 16) * 4, 4 + Math.floor(rnd() * 3) * 4, 4);
-    }
-  });
-  return camo;
+const loader = new THREE.TextureLoader();
+const imageTex = new Map<string, THREE.Texture>();
+/** A texture made from the reference art (public/art/...). Loads in the background. */
+export function artTexture(name: string, repeat = 1, srgb = true): THREE.Texture {
+  const key = `${name}|${repeat}`;
+  let t = imageTex.get(key);
+  if (!t) {
+    t = loader.load(`${import.meta.env.BASE_URL}art/${name}`);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat, repeat);
+    t.anisotropy = 4;
+    imageTex.set(key, t);
+  }
+  return t;
+}
+
+/** Navy digital camo for the Aqrab uniform (taken from the reference art). */
+export function navyCamoTexture(): THREE.Texture {
+  return artTexture('tex_ct_camo.jpg', 3);
+}
+
+/** Worn khaki cargo fabric for the Saqr trousers (taken from the reference art). */
+export function khakiTexture(): THREE.Texture {
+  return artTexture('tex_t_khaki.jpg', 3);
 }
 
 /** A flat label patch (e.g. chest patch). */
@@ -390,4 +412,33 @@ export function mergeStatic(root: THREE.Object3D): void {
       g.add(mesh);
     }
   }
+}
+
+/**
+ * Curved face patch (a slice of an elliptical cylinder) carrying a photo-textured face from the reference art.
+ * Faces -Z; `arc` is the horizontal angle covered, `h` the height.
+ */
+export function facePatch(
+  parent: THREE.Object3D,
+  file: string,
+  r: number,
+  h: number,
+  arc: number,
+  y: number,
+  sz = 1.1,
+): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(r, r, h, 18, 1, true, Math.PI - arc / 2, arc);
+  const m = new THREE.MeshStandardMaterial({
+    map: artTexture(file),
+    transparent: true,
+    alphaTest: 0.05,
+    roughness: 0.6,
+    metalness: 0,
+    depthWrite: true,
+  });
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(0, y, 0);
+  mesh.scale.set(1, 1, sz);
+  parent.add(mesh);
+  return mesh;
 }
