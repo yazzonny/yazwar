@@ -140,6 +140,8 @@ const AR = {
   reset: 'استعادة الافتراضي',
   color: 'لونك',
   reload_needed: 'تتطبق جودة الرسوميات عند دخول الغرفة القادمة',
+  auto_res: 'دقة تلقائية (تحافظ على سلاسة اللعب)',
+  show_fps: 'عرض عدد الإطارات (FPS)',
   // actions for key binding
   act_forward: 'للأمام',
   act_back: 'للخلف',
@@ -298,6 +300,8 @@ const EN: Dict = {
   reset: 'Reset to default',
   color: 'Your colour',
   reload_needed: 'Graphics quality applies when you join the next room',
+  auto_res: 'Auto resolution (keeps the game smooth)',
+  show_fps: 'Show frame rate (FPS)',
   act_forward: 'Forward',
   act_back: 'Back',
   act_left: 'Left',

@@ -296,6 +296,32 @@ export function settingsForm(onClose: () => void): HTMLElement {
   qRow.appendChild(qChips);
   form.appendChild(qRow);
   form.appendChild(el('div', 'set-note', t('reload_needed')));
+  const onOff = (label: string, get: () => boolean, set: (v: boolean) => void): void => {
+    const row = el('div', 'set-row');
+    row.appendChild(el('span', '', label));
+    const chips = el('div', 'chips');
+    for (const v of [true, false]) {
+      const b = el('button', `chip ${get() === v ? 'on' : ''}`, t(v ? 'on' : 'off'));
+      b.onclick = () => {
+        set(v);
+        chips.querySelectorAll('.chip').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+      };
+      chips.appendChild(b);
+    }
+    row.appendChild(chips);
+    form.appendChild(row);
+  };
+  onOff(
+    t('auto_res'),
+    () => s.autoRes,
+    (v) => (s.autoRes = v),
+  );
+  onOff(
+    t('show_fps'),
+    () => s.showFps,
+    (v) => (s.showFps = v),
+  );
 
   form.appendChild(el('div', 'menu-label', t('keys')));
   const keys = el('div', 'keys');

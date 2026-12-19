@@ -1180,3 +1180,21 @@ body.in-match #info {
   align-items: center;
   flex-wrap: wrap;
 }
+
+#fps {
+  position: fixed;
+  top: 8px;
+  right: 10px;
+  z-index: 6;
+  font: 600 12px/1 ui-monospace, monospace;
+  direction: ltr;
+  unicode-bidi: isolate;
+  color: #cfe8c8;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 4px 6px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+#fps.slow {
+  color: #ffb070;
+}

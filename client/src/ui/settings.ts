@@ -52,6 +52,10 @@ export interface Settings {
   crossSize?: number;
   cross: CrossSettings;
   quality: 'low' | 'medium' | 'high';
+  /** Lower the render resolution automatically when the frame rate drops. */
+  autoRes: boolean;
+  /** Show the frame-rate counter. */
+  showFps: boolean;
   keys: Record<Action, string>;
 }
 
@@ -69,6 +73,8 @@ function defaults(): Settings {
     ambient: 0.6,
     cross: { ...DEFAULT_CROSS },
     quality: 'medium',
+    autoRes: true,
+    showFps: false,
     keys: { ...DEFAULT_KEYS },
   };
 }

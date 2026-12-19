@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PerfScaler } from './perf';
 import {
   ATTACKERS,
   Btn,
@@ -73,7 +74,13 @@ const mapNameEl = document.getElementById('map-name') as HTMLSpanElement;
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const basePixelRatio = Math.min(window.devicePixelRatio, 2);
+renderer.setPixelRatio(basePixelRatio);
+const fpsEl = document.getElementById('fps') as HTMLDivElement;
+const perf = new PerfScaler((scale) => {
+  renderer.setPixelRatio(basePixelRatio * scale);
+  resize();
+});
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 1500);
 camera.rotation.order = 'YXZ';
@@ -948,6 +955,14 @@ function frame(now: number): void {
     renderer.render(vm.scene, vm.camera);
   }
   pingEl.textContent = String(net.ping);
+  if (perf.tick(rawDt, settings().autoRes && !document.hidden)) {
+    const show = settings().showFps;
+    fpsEl.classList.toggle('hidden', !show);
+    if (show) {
+      fpsEl.textContent = `${Math.round(perf.fps)} FPS${perf.scale < 1 ? ` · ${Math.round(perf.scale * 100)}%` : ''}`;
+      fpsEl.classList.toggle('slow', perf.fps < 50);
+    }
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

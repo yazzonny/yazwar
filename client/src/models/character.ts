@@ -68,8 +68,19 @@ export class CharacterModel {
     this.legR = this.buildLeg(1, pal);
 
     // Hips + belt
-    box(this.root, 0.42, 0.16, 0.26, pal.pants, 0, 0.92, 0);
-    box(this.root, 0.44, 0.06, 0.28, pal.belt, 0, 0.99, 0);
+    // rounded pelvis (no square block between the legs) + belt with buckle and pouches
+    taper(this.root, 0.195, 0.2, 0.17, pal.pants, 0, 0.92, 0, 0.68);
+    sphere(this.root, 0.1, pal.pants, 0, 0.85, 0, 1.75, 0.65, 1.2);
+    tube(this.root, 0.205, 0.205, 0.055, pal.belt, 0, 0.99, 0, 0.7);
+    box(this.root, 0.06, 0.045, 0.02, mat(0x8a8d92, { shiny: true }), 0, 0.99, -0.142); // buckle
+    if (this.team === 'aqrab') {
+      box(this.root, 0.09, 0.1, 0.06, 0x1a1e28, -0.17, 0.93, -0.06, 0, 0.5); // dump pouch
+      box(this.root, 0.05, 0.12, 0.04, 0x222631, 0.19, 0.95, 0.06); // tourniquet pouch
+    } else {
+      cyl(this.root, 0.045, 0.13, mat(0x59603f, { rough: 0.55 }), 0.17, 0.92, 0.09, 'y', 12); // canteen
+      cyl(this.root, 0.02, 0.025, 0x2b2c30, 0.17, 1.0, 0.09, 'y', 8); // canteen cap
+      box(this.root, 0.16, 0.13, 0.06, 0x6d5a3c, -0.2, 0.9, 0.05, 0, 1.2); // shoulder bag on the hip
+    }
 
     this.torso = group(this.root, 0, 1.0, 0);
     if (team === 'aqrab') this.buildAqrabTorso();
@@ -209,6 +220,9 @@ export class CharacterModel {
     box(lower, 0.12, 0.13, 0.17, pal.boots, 0, -0.36, -0.005);
     box(lower, 0.11, 0.08, 0.2, pal.boots, 0, -0.395, -0.06);
     box(lower, 0.125, 0.025, 0.28, 0x111111, 0, -0.43, -0.045);
+    tube(lower, 0.066, 0.064, 0.06, pal.boots, 0, -0.285, 0, 1.05); // ankle collar
+    for (let i = 0; i < 3; i++)
+      box(lower, 0.07, 0.008, 0.012, 0x2a2b2e, 0, -0.33 - i * 0.025, -0.092 - i * 0.008); // laces
     if (this.team === 'aqrab') {
       box(lower, 0.12, 0.13, 0.05, 0x121316, 0, -0.02, -0.07); // knee pad
       if (side > 0) {
@@ -260,6 +274,15 @@ export class CharacterModel {
     for (let i = -1; i <= 1; i++) box(t, 0.1, 0.12, 0.05, 0x232837, i * 0.115, 0.15, -0.165); // mag pouches
     box(t, 0.07, 0.1, 0.045, 0x232837, 0.15, 0.33, -0.16); // radio pouch
     cyl(t, 0.006, 0.28, 0x111111, -0.15, 0.62, 0.12, 'y'); // radio antenna
+    // assault pack on the back with straps and a hydration tube
+    box(t, 0.28, 0.3, 0.1, 0x1b202b, 0, 0.27, 0.2);
+    box(t, 0.24, 0.12, 0.05, 0x20263a, 0, 0.19, 0.26); // front pocket
+    for (const y of [0.33, 0.39]) box(t, 0.29, 0.015, 0.105, 0x12151c, 0, y, 0.2); // MOLLE webbing
+    for (const x of [-0.08, 0.08]) box(t, 0.04, 0.05, 0.02, 0x3a3f4a, x, 0.11, 0.258); // buckles
+    cyl(t, 0.008, 0.3, 0x141518, 0.13, 0.38, -0.02, 'y', 6).rotation.x = 0.6; // drinking tube
+    // side plates under the arms
+    box(t, 0.04, 0.14, 0.16, 0x1d2230, -0.2, 0.2, 0);
+    box(t, 0.04, 0.14, 0.16, 0x1d2230, 0.2, 0.2, 0);
     const patch = new THREE.Mesh(
       new THREE.PlaneGeometry(0.2, 0.07),
       new THREE.MeshStandardMaterial({ map: labelTexture('AQRAB', '#1b1f2a', '#e9eef5'), roughness: 0.9 }),
@@ -292,6 +315,11 @@ export class CharacterModel {
     const nade = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 2), mat(0x4e5a2c, { rough: 0.6 }));
     nade.position.set(0.19, 0.32, -0.13);
     t.add(nade);
+    // strap of the shoulder bag across the chest + small back pack
+    box(t, 0.04, 0.42, 0.02, 0x5c4b32, 0.0, 0.3, -0.17, 0, 0, 0.62);
+    box(t, 0.04, 0.42, 0.02, 0x5c4b32, 0.0, 0.3, 0.145, 0, 0, -0.62);
+    box(t, 0.24, 0.24, 0.09, 0x6a6141, 0, 0.27, 0.19); // small backpack
+    box(t, 0.22, 0.06, 0.1, 0x5a5236, 0, 0.4, 0.19); // its flap
     taper(t, 0.052, 0.058, 0.07, 0xb88a66, 0, 0.52, 0); // neck
   }
 
