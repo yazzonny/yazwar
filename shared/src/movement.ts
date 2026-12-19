@@ -1,4 +1,11 @@
-import { CROUCH_SPEED, PLAYER_CROUCH_HEIGHT, PLAYER_HEIGHT, PLAYER_RADIUS, RUN_SPEED, WALK_SPEED } from './constants.js';
+import {
+  CROUCH_SPEED,
+  PLAYER_CROUCH_HEIGHT,
+  PLAYER_HEIGHT,
+  PLAYER_RADIUS,
+  RUN_SPEED,
+  WALK_SPEED,
+} from './constants.js';
 import type { CollisionWorld } from './collision.js';
 import { Btn, type InputCmd } from './protocol.js';
 
@@ -186,7 +193,14 @@ function integrateWithWorld(s: MoveState, dt: number, w: CollisionWorld): void {
   }
 }
 
-function moveHorizontal(s: MoveState, w: CollisionWorld, dx: number, dz: number, canStep: boolean, H: number): void {
+function moveHorizontal(
+  s: MoveState,
+  w: CollisionWorld,
+  dx: number,
+  dz: number,
+  canStep: boolean,
+  H: number,
+): void {
   if (dx === 0 && dz === 0) return;
   const nx = s.x + dx;
   const nz = s.z + dz;

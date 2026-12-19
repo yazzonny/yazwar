@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MAP_IDS, getMap } from '@yazwar/shared';
 import { buildMapView, type MapView, type Quality } from './map/render';
+import { Post } from './post';
 
 /** Overhead map viewer: `?mapview=greenhouse|station|subway`. Drag to orbit, wheel to zoom, 1-3 to switch maps. */
 
@@ -19,6 +20,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 2000);
+const post = new Post(renderer, scene, camera, quality);
 
 const ui = document.createElement('div');
 ui.style.cssText =
@@ -63,6 +65,7 @@ window.addEventListener('keydown', (e) => {
 
 function resize(): void {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  post.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -80,7 +83,7 @@ function frame(): void {
       scene.fog.near = baseFog.near;
       scene.fog.far = baseFog.far;
     }
-    renderer.render(scene, camera);
+    post.render();
     requestAnimationFrame(frame);
     return;
   }
@@ -97,7 +100,7 @@ function frame(): void {
     scene.fog.near = baseFog.near + dist * 0.9;
     scene.fog.far = baseFog.far + dist * 1.6;
   }
-  renderer.render(scene, camera);
+  post.render();
   requestAnimationFrame(frame);
 }
 

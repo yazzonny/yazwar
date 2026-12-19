@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, MapMaterial } from '@yazwar/shared';
 import { buildProp } from '../models/props';
-import { surfaceTexture } from './textures';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { surfaceSet } from './textures';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -31,19 +32,36 @@ export function buildMapView(
 
   // ---------------- materials ----------------
   const materials = new Map<string, THREE.Material>();
+  const texRes = quality === 'low' ? 256 : 512;
   const makeMat = (m: MapMaterial): THREE.Material => {
-    const opts = {
-      color: m.color,
-      map: m.texture ? surfaceTexture(m.texture, anisotropy) : null,
-      transparent: (m.opacity ?? 1) < 1,
-      opacity: m.opacity ?? 1,
-      depthWrite: (m.opacity ?? 1) >= 1,
-      emissive: m.emissive ?? 0,
-      side: (m.opacity ?? 1) < 1 ? THREE.DoubleSide : THREE.FrontSide,
-    };
-    const mt = m.shiny
-      ? new THREE.MeshPhongMaterial({ ...opts, shininess: 70, specular: 0x444444 })
-      : new THREE.MeshLambertMaterial(opts);
+    const opacity = m.opacity ?? 1;
+    let mt: THREE.Material;
+    if (opacity < 1) {
+      // glass: clear, reflective, slightly tinted
+      mt = new THREE.MeshPhysicalMaterial({
+        color: m.color,
+        transparent: true,
+        opacity: Math.min(0.4, opacity),
+        roughness: 0.05,
+        metalness: 0,
+        envMapIntensity: 0.7,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        emissive: m.emissive ?? 0,
+      });
+    } else {
+      const set = m.texture ? surfaceSet(m.texture, anisotropy, texRes) : null;
+      mt = new THREE.MeshStandardMaterial({
+        color: m.color,
+        map: set?.map ?? null,
+        normalMap: set?.normalMap ?? null,
+        roughnessMap: set?.roughnessMap ?? null,
+        roughness: set ? set.roughness * (m.shiny ? 0.55 : 1) : m.shiny ? 0.3 : 0.85,
+        metalness: set ? Math.max(set.metalness, m.shiny ? 0.35 : 0) : m.shiny ? 0.4 : 0,
+        emissive: m.emissive ?? 0,
+        emissiveIntensity: m.emissive ? 1.6 : 1,
+      });
+    }
     disposables.push(mt);
     return mt;
   };
@@ -80,6 +98,7 @@ export function buildMapView(
     root.add(mesh);
     disposables.push(merged);
   }
+  void daySky;
 
   // ---------------- props (merged per material) ----------------
   const propRoot = new THREE.Group();
@@ -93,13 +112,34 @@ export function buildMapView(
   const t = map.theme;
   scene.background = new THREE.Color(t.background);
   scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar);
-  if (t.sky === 'day') root.add(daySky(t.background, disposables));
-  if (t.sky === 'space') root.add(starField(disposables));
+  const sunDirV = new THREE.Vector3(...t.sunDir).normalize();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let envTex: THREE.Texture;
+  if (t.sky === 'day') {
+    const sky = gradientSky(sunDirV);
+    // environment lighting from the same sky
+    const envScene = new THREE.Scene();
+    envScene.add(gradientSky(sunDirV));
+    envTex = pmrem.fromScene(envScene, 0.04).texture;
+    root.add(sky);
+    scene.background = null;
+    renderer.toneMappingExposure = 0.85;
+    scene.environmentIntensity = 0.6;
+    disposables.push(sky.geometry, sky.material as THREE.Material);
+  } else {
+    envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    renderer.toneMappingExposure = 1.0;
+    scene.environmentIntensity = t.sky === 'space' ? 0.35 : 0.3;
+    if (t.sky === 'space') root.add(starField(disposables));
+  }
+  scene.environment = envTex;
+  disposables.push(envTex, pmrem);
 
   // ---------------- lights ----------------
-  const hemi = new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiIntensity);
+  // the environment map already gives soft fill light, so the hemisphere light is reduced
+  const hemi = new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiIntensity * 0.5);
   root.add(hemi);
-  const sun = new THREE.DirectionalLight(t.sunColor, t.sunIntensity);
+  const sun = new THREE.DirectionalLight(t.sunColor, t.sunIntensity * 1.5);
   const dir = new THREE.Vector3(...t.sunDir).normalize();
   sun.position.copy(dir.multiplyScalar(80));
   sun.target.position.set(0, 0, 0);
@@ -122,7 +162,7 @@ export function buildMapView(
   root.add(sun, sun.target);
   const maxPoint = quality === 'low' ? 3 : 8;
   for (const l of map.lights.slice(0, maxPoint)) {
-    const pl = new THREE.PointLight(l.color, l.intensity, l.distance, 1.6);
+    const pl = new THREE.PointLight(l.color, l.intensity * 1.6, l.distance, 1.6);
     pl.position.set(...l.pos);
     root.add(pl);
   }
@@ -132,6 +172,7 @@ export function buildMapView(
     root,
     dispose() {
       scene.remove(root);
+      if (scene.environment === envTex) scene.environment = null;
       disposables.forEach((d) => d.dispose());
     },
   };
@@ -209,6 +250,42 @@ function mergeByMaterial(
     disposables.push(merged);
   }
   return out;
+}
+
+/** Clear-day sky: deep blue zenith, pale horizon, warm glow and a bright disc around the sun (HDR). */
+function gradientSky(sunDir: THREE.Vector3): THREE.Mesh {
+  const geo = new THREE.SphereGeometry(900, 32, 16);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      sun: { value: sunDir.clone().normalize() },
+      zenith: { value: new THREE.Color(0x1f5fb8) },
+      mid: { value: new THREE.Color(0x5d9be0) },
+      horizon: { value: new THREE.Color(0xc4dcf0) },
+      ground: { value: new THREE.Color(0x6f7a72) },
+    },
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }`,
+    fragmentShader: `
+      uniform vec3 sun; uniform vec3 zenith; uniform vec3 mid; uniform vec3 horizon; uniform vec3 ground;
+      varying vec3 vDir;
+      void main(){
+        vec3 d = normalize(vDir);
+        float h = d.y;
+        vec3 col = h > 0.0 ? mix(horizon, mix(mid, zenith, smoothstep(0.25, 0.9, h)), smoothstep(0.0, 0.35, h)) : mix(horizon, ground, smoothstep(0.0, -0.25, h));
+        float s = max(dot(d, sun), 0.0);
+        col += vec3(1.0, 0.85, 0.6) * pow(s, 8.0) * 0.35;      // warm glow
+        col += vec3(1.0, 0.95, 0.85) * smoothstep(0.9993, 0.9997, s) * 18.0; // sun disc
+        gl_FragColor = vec4(col * 1.25, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.renderOrder = -1;
+  mesh.frustumCulled = false;
+  return mesh;
 }
 
 function daySky(horizon: number, disposables: { dispose(): void }[]): THREE.Mesh {

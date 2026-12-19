@@ -42,7 +42,9 @@ export class Sound {
       void this.ctx.resume();
       return;
     }
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
     const ctx = new Ctor();
     this.ctx = ctx;
@@ -115,7 +117,15 @@ export class Sound {
     return node;
   }
 
-  private noiseBurst(dest: AudioNode, t: number, len: number, gain: number, type: BiquadFilterType, freq: number, q = 0.7): void {
+  private noiseBurst(
+    dest: AudioNode,
+    t: number,
+    len: number,
+    gain: number,
+    type: BiquadFilterType,
+    freq: number,
+    q = 0.7,
+  ): void {
     const ctx = this.ctx as AudioContext;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -131,7 +141,15 @@ export class Sound {
     src.start(t, Math.random() * 0.5, len + 0.05);
   }
 
-  private tone(dest: AudioNode, t: number, f0: number, f1: number, len: number, gain: number, type: OscillatorType = 'sine'): void {
+  private tone(
+    dest: AudioNode,
+    t: number,
+    f0: number,
+    f1: number,
+    len: number,
+    gain: number,
+    type: OscillatorType = 'sine',
+  ): void {
     const ctx = this.ctx as AudioContext;
     const o = ctx.createOscillator();
     o.type = type;
@@ -184,7 +202,15 @@ export class Sound {
     if (!this.ready) return;
     const t = (this.ctx as AudioContext).currentTime;
     const out = this.out(pos, muffled, 2);
-    this.noiseBurst(out, t, 0.06, 0.28, 'bandpass', metal ? 2200 : 900 + Math.random() * 300, metal ? 4 : 1.2);
+    this.noiseBurst(
+      out,
+      t,
+      0.06,
+      0.28,
+      'bandpass',
+      metal ? 2200 : 900 + Math.random() * 300,
+      metal ? 4 : 1.2,
+    );
     this.tone(out, t, metal ? 420 : 120, metal ? 300 : 60, 0.05, 0.2);
   }
 

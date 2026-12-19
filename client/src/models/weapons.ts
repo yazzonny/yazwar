@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { WeaponId } from '@yazwar/shared';
-import { box, cyl, group, mat } from './kit';
+import { box, cyl, group, mat, mergeStatic } from './kit';
 
 /**
  * Low-poly weapon models built from primitives.
@@ -8,15 +8,7 @@ import { box, cyl, group, mat } from './kit';
  * Other weapons from the design doc are added in phase 5.
  */
 export type WeaponModelId =
-  | 'raad'
-  | 'sahm'
-  | 'nasr'
-  | 'gnat'
-  | 'sparrow'
-  | 'khanjar'
-  | 'rumman'
-  | 'dabab'
-  | 'barq';
+  'raad' | 'sahm' | 'nasr' | 'gnat' | 'sparrow' | 'khanjar' | 'rumman' | 'dabab' | 'barq';
 
 /** Model used for each gameplay weapon (some share a model until phase 5 adds their own). */
 export function modelFor(id: WeaponId): WeaponModelId {
@@ -98,6 +90,7 @@ export function buildWeapon(id: WeaponModelId): THREE.Group {
       buildBarq(g);
       break;
   }
+  mergeStatic(g);
   g.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });

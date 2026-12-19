@@ -53,7 +53,10 @@ export function held(id: WeaponId): Held {
   return { id, mag: d.mag, reserve: d.reserve };
 }
 
-export function createWeaponState(primary: WeaponId | null, secondary: WeaponId | null = 'sparrow'): WeaponState {
+export function createWeaponState(
+  primary: WeaponId | null,
+  secondary: WeaponId | null = 'sparrow',
+): WeaponState {
   return {
     primary: primary ? held(primary) : null,
     secondary: secondary ? held(secondary) : null,
@@ -123,7 +126,13 @@ function spreadDir(yaw: number, pitch: number, spread: number, rnd: () => number
  * Advance the weapon by one input command. Pushes what happened into `events`.
  * Pure with respect to (ws, cmd, ctx) so replays give identical results.
  */
-export function stepWeapon(ws: WeaponState, cmd: InputCmd, dt: number, ctx: MoveContext, events: WeaponEvent[] | null): void {
+export function stepWeapon(
+  ws: WeaponState,
+  cmd: InputCmd,
+  dt: number,
+  ctx: MoveContext,
+  events: WeaponEvent[] | null,
+): void {
   ws.t += dt;
   const t = ws.t;
   const b = cmd.buttons;
@@ -151,7 +160,13 @@ export function stepWeapon(ws: WeaponState, cmd: InputCmd, dt: number, ctx: Move
 
   // ---- switching ----
   const want: WeaponSlot | null =
-    cmd.slot === SlotKey.Primary ? 'primary' : cmd.slot === SlotKey.Secondary ? 'secondary' : cmd.slot === SlotKey.Melee ? 'melee' : null;
+    cmd.slot === SlotKey.Primary
+      ? 'primary'
+      : cmd.slot === SlotKey.Secondary
+        ? 'secondary'
+        : cmd.slot === SlotKey.Melee
+          ? 'melee'
+          : null;
   if (want && want !== ws.cur && ws[want]) {
     ws.last = ws.cur;
     ws.cur = want;

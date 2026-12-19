@@ -2,12 +2,45 @@ import * as THREE from 'three';
 import type { SurfaceTexture } from '@yazwar/shared';
 
 /**
- * Procedural greyscale surface patterns (one repeat each). The map material colour tints them,
- * so one pattern serves many colours. Generated once, cached.
+ * Procedural PBR surface sets (one tileable repeat each): albedo (greyscale, tinted by the map colour),
+ * a normal map derived from the pattern's height, and a roughness map. Patterns are painted on a 128-unit
+ * logical canvas, rendered at RES pixels, then roughened with fine grain and low-frequency grime.
  */
 
+/** Logical painting size (painters draw in these units). */
 const SIZE = 128;
-const cache = new Map<SurfaceTexture, THREE.CanvasTexture>();
+
+export interface SurfaceSet {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
+  normalScale: number;
+  roughness: number;
+  metalness: number;
+}
+
+interface SurfaceParams {
+  grain: number;
+  grime: number;
+  normal: number;
+  roughness: number;
+  metalness: number;
+}
+
+const PARAMS: Record<SurfaceTexture, SurfaceParams> = {
+  tiles: { grain: 0.05, grime: 0.12, normal: 1.4, roughness: 0.55, metalness: 0 },
+  bigtiles: { grain: 0.06, grime: 0.16, normal: 1.6, roughness: 0.72, metalness: 0 },
+  brick: { grain: 0.1, grime: 0.18, normal: 2.4, roughness: 0.9, metalness: 0 },
+  concrete: { grain: 0.08, grime: 0.22, normal: 1.1, roughness: 0.92, metalness: 0 },
+  metal: { grain: 0.03, grime: 0.06, normal: 0.7, roughness: 0.42, metalness: 0.75 },
+  grate: { grain: 0.03, grime: 0.06, normal: 2.6, roughness: 0.5, metalness: 0.8 },
+  planks: { grain: 0.06, grime: 0.15, normal: 1.4, roughness: 0.78, metalness: 0 },
+  panel: { grain: 0.03, grime: 0.05, normal: 0.9, roughness: 0.45, metalness: 0.45 },
+  stripes: { grain: 0.04, grime: 0.18, normal: 0.4, roughness: 0.65, metalness: 0.1 },
+  soil: { grain: 0.12, grime: 0.25, normal: 2.2, roughness: 0.97, metalness: 0 },
+};
+
+const cache = new Map<string, SurfaceSet>();
 
 function rng(seed: number): () => number {
   let s = seed >>> 0 || 1;
@@ -32,10 +65,15 @@ function speckle(
   hi: number,
   size = 2,
 ): void {
-  for (let i = 0; i < count; i++) {
+  // fine, soft flecks (painters work at 128 units but the canvas is 4x larger)
+  g.save();
+  g.globalAlpha = 0.45;
+  for (let i = 0; i < count * 2; i++) {
     g.fillStyle = shade(lo + r() * (hi - lo));
-    g.fillRect(Math.floor(r() * SIZE), Math.floor(r() * SIZE), size, size);
+    const sz = size * (0.18 + r() * 0.3);
+    g.fillRect(r() * SIZE, r() * SIZE, sz, sz);
   }
+  g.restore();
 }
 
 const painters: Record<SurfaceTexture, (g: CanvasRenderingContext2D, r: () => number) => void> = {
@@ -103,10 +141,18 @@ const painters: Record<SurfaceTexture, (g: CanvasRenderingContext2D, r: () => nu
     g.fillStyle = shade(0.85);
     g.fillRect(0, 0, SIZE, SIZE);
     speckle(g, r, 1600, 0.72, 0.98, 2);
-    for (let i = 0; i < 6; i++) {
-      g.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.05})`;
+    // formwork seams
+    g.fillStyle = 'rgba(0,0,0,0.08)';
+    g.fillRect(0, SIZE / 2, SIZE, 1);
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    for (const [x, y] of [
+      [SIZE / 4, SIZE / 4],
+      [(3 * SIZE) / 4, SIZE / 4],
+      [SIZE / 4, (3 * SIZE) / 4],
+      [(3 * SIZE) / 4, (3 * SIZE) / 4],
+    ]) {
       g.beginPath();
-      g.ellipse(r() * SIZE, r() * SIZE, 10 + r() * 30, 6 + r() * 20, r() * 3, 0, Math.PI * 2);
+      g.arc(x, y, 1.2, 0, Math.PI * 2);
       g.fill();
     }
   },
@@ -192,18 +238,132 @@ const painters: Record<SurfaceTexture, (g: CanvasRenderingContext2D, r: () => nu
   },
 };
 
-export function surfaceTexture(kind: SurfaceTexture, anisotropy: number): THREE.CanvasTexture {
-  let t = cache.get(kind);
-  if (!t) {
-    const c = document.createElement('canvas');
-    c.width = c.height = SIZE;
-    const g = c.getContext('2d') as CanvasRenderingContext2D;
-    painters[kind](g, rng(kind.length * 7919 + kind.charCodeAt(0)));
-    t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = anisotropy;
-    cache.set(kind, t);
+/** Tileable value noise on a `cells` lattice, sampled at pixel (x, y) of a res x res image. */
+function valueNoise(res: number, cells: number, r: () => number): Float32Array {
+  const lat = new Float32Array(cells * cells);
+  for (let i = 0; i < lat.length; i++) lat[i] = r();
+  const out = new Float32Array(res * res);
+  const k = cells / res;
+  for (let y = 0; y < res; y++) {
+    const fy = y * k;
+    const y0 = Math.floor(fy);
+    const ty = fy - y0;
+    const sy = ty * ty * (3 - 2 * ty);
+    for (let x = 0; x < res; x++) {
+      const fx = x * k;
+      const x0 = Math.floor(fx);
+      const tx = fx - x0;
+      const sx = tx * tx * (3 - 2 * tx);
+      const a = lat[(y0 % cells) * cells + (x0 % cells)];
+      const b = lat[(y0 % cells) * cells + ((x0 + 1) % cells)];
+      const c = lat[((y0 + 1) % cells) * cells + (x0 % cells)];
+      const d = lat[((y0 + 1) % cells) * cells + ((x0 + 1) % cells)];
+      out[y * res + x] = (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+    }
   }
+  return out;
+}
+
+function makeTex(c: HTMLCanvasElement, srgb: boolean, anisotropy: number): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = anisotropy;
   return t;
+}
+
+/** Albedo + normal + roughness for a surface kind. `res` is the pixel size (256 low, 512 otherwise). */
+export function surfaceSet(kind: SurfaceTexture, anisotropy: number, res = 512): SurfaceSet {
+  const key = `${kind}|${res}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const P = PARAMS[kind];
+  const r = rng(kind.length * 7919 + kind.charCodeAt(0));
+
+  const albedo = document.createElement('canvas');
+  albedo.width = albedo.height = res;
+  const g = albedo.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+  g.setTransform(res / SIZE, 0, 0, res / SIZE, 0, 0);
+  painters[kind](g, r);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+
+  const img = g.getImageData(0, 0, res, res);
+  const px = img.data;
+  const grime = valueNoise(res, 6, r);
+  const grime2 = valueNoise(res, 24, r);
+  const height = new Float32Array(res * res);
+  for (let i = 0; i < res * res; i++) {
+    const base = px[i * 4] / 255;
+    const grain = (r() - 0.5) * P.grain;
+    const dirt = (grime[i] - 0.5) * P.grime + (grime2[i] - 0.5) * P.grime * 0.5;
+    const v = Math.max(0, Math.min(1, base + grain + dirt));
+    height[i] = base + grain * 0.6;
+    const c = Math.round(v * 255);
+    px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = c;
+  }
+  g.putImageData(img, 0, 0);
+
+  // normal map from height (wrap-around Sobel) and roughness from darkness + grime
+  const nc = document.createElement('canvas');
+  nc.width = nc.height = res;
+  const ng = nc.getContext('2d') as CanvasRenderingContext2D;
+  const nimg = ng.createImageData(res, res);
+  const rc = document.createElement('canvas');
+  rc.width = rc.height = res;
+  const rg = rc.getContext('2d') as CanvasRenderingContext2D;
+  const rimg = rg.createImageData(res, res);
+  const hAt = (x: number, y: number) => height[((y + res) % res) * res + ((x + res) % res)];
+  const strength = P.normal * (res / 256);
+  for (let y = 0; y < res; y++) {
+    for (let x = 0; x < res; x++) {
+      const dx =
+        hAt(x + 1, y - 1) +
+        2 * hAt(x + 1, y) +
+        hAt(x + 1, y + 1) -
+        (hAt(x - 1, y - 1) + 2 * hAt(x - 1, y) + hAt(x - 1, y + 1));
+      const dy =
+        hAt(x - 1, y + 1) +
+        2 * hAt(x, y + 1) +
+        hAt(x + 1, y + 1) -
+        (hAt(x - 1, y - 1) + 2 * hAt(x, y - 1) + hAt(x + 1, y - 1));
+      let nx = -dx * strength;
+      let ny = dy * strength;
+      let nz = 1;
+      const l = Math.hypot(nx, ny, nz);
+      nx /= l;
+      ny /= l;
+      nz /= l;
+      const i = (y * res + x) * 4;
+      nimg.data[i] = Math.round((nx * 0.5 + 0.5) * 255);
+      nimg.data[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      nimg.data[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      nimg.data[i + 3] = 255;
+      const j = y * res + x;
+      const rough = Math.max(
+        0.05,
+        Math.min(1, 0.55 + (0.5 - height[j]) * 0.4 + (grime[j] - 0.5) * P.grime * 1.5),
+      );
+      const rv = Math.round(rough * 255);
+      rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = rv;
+      rimg.data[i + 3] = 255;
+    }
+  }
+  ng.putImageData(nimg, 0, 0);
+  rg.putImageData(rimg, 0, 0);
+
+  const set: SurfaceSet = {
+    map: makeTex(albedo, true, anisotropy),
+    normalMap: makeTex(nc, false, anisotropy),
+    roughnessMap: makeTex(rc, false, anisotropy),
+    normalScale: 1,
+    roughness: P.roughness / 0.55,
+    metalness: P.metalness,
+  };
+  cache.set(key, set);
+  return set;
+}
+
+/** Albedo only (kept for older callers). */
+export function surfaceTexture(kind: SurfaceTexture, anisotropy: number): THREE.Texture {
+  return surfaceSet(kind, anisotropy).map;
 }

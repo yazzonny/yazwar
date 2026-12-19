@@ -3,7 +3,12 @@ import type { Team } from '@yazwar/shared';
 import {
   box,
   cyl,
+  dome,
   group,
+  mergeStatic,
+  sphere,
+  taper,
+  tube,
   labelTexture,
   mat,
   navyCamoTexture,
@@ -76,6 +81,10 @@ export class CharacterModel {
     this.setWeapon(team === 'aqrab' ? 'sahm' : 'raad');
     this.poseHoldRifle();
 
+    // merge the body (the weapon is swapped later, so merge it on its own)
+    if (this.weapon) this.weaponMount.remove(this.weapon);
+    mergeStatic(this.root);
+    if (this.weapon) this.weaponMount.add(this.weapon);
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = true;
     });
@@ -151,21 +160,24 @@ export class CharacterModel {
   }
 
   private buildLeg(side: number, pal: Palette): Limb {
-    const pivot = group(this.root, side * 0.11, 0.88, 0);
-    box(pivot, 0.19, 0.44, 0.22, pal.pants, 0, -0.22, 0);
+    const pivot = group(this.root, side * 0.1, 0.88, 0);
+    taper(pivot, 0.09, 0.068, 0.36, pal.pants, 0, -0.21, 0, 1.08); // thigh
     const lower = group(pivot, 0, -0.44, 0);
-    box(lower, 0.17, 0.36, 0.19, pal.pants, 0, -0.18, 0);
-    box(lower, 0.2, 0.12, 0.3, pal.boots, 0, -0.38, -0.04);
+    taper(lower, 0.066, 0.05, 0.3, pal.pants, 0, -0.17, 0.005, 1.05); // shin
+    // boot: rounded shell + sole + toe cap
+    box(lower, 0.12, 0.13, 0.17, pal.boots, 0, -0.36, -0.005);
+    box(lower, 0.11, 0.08, 0.2, pal.boots, 0, -0.395, -0.06);
+    box(lower, 0.125, 0.025, 0.28, 0x111111, 0, -0.43, -0.045);
     if (this.team === 'aqrab') {
-      box(lower, 0.19, 0.15, 0.06, 0x121316, 0, -0.03, -0.1); // knee pad
+      box(lower, 0.12, 0.13, 0.05, 0x121316, 0, -0.02, -0.07); // knee pad
       if (side > 0) {
-        box(pivot, 0.08, 0.2, 0.15, 0x16171b, 0.13, -0.22, 0); // thigh holster
-        box(pivot, 0.05, 0.12, 0.04, 0x16171b, 0.13, -0.08, 0.04); // pistol grip in holster
+        box(pivot, 0.07, 0.19, 0.14, 0x16171b, 0.1, -0.2, 0); // thigh holster
+        box(pivot, 0.045, 0.11, 0.035, 0x16171b, 0.1, -0.07, 0.035); // pistol grip in holster
       }
     } else {
-      box(pivot, 0.05, 0.16, 0.15, mat(0x957d55), side * 0.11, -0.25, 0); // cargo pocket
-      box(lower, 0.18, 0.05, 0.2, mat(0x957d55), 0, -0.3, 0); // trouser cuff
-      if (side < 0) box(pivot, 0.06, 0.18, 0.12, 0x4f5034, -0.13, -0.18, 0); // leg pouch
+      box(pivot, 0.04, 0.15, 0.13, mat(0x957d55), side * 0.09, -0.24, 0); // cargo pocket
+      tube(lower, 0.07, 0.072, 0.05, mat(0x957d55), 0, -0.31, 0, 1.05); // trouser cuff over boot
+      if (side < 0) box(pivot, 0.05, 0.17, 0.11, 0x4f5034, -0.1, -0.17, 0); // leg pouch
     }
     return { pivot, lower };
   }
@@ -175,86 +187,108 @@ export class CharacterModel {
     const lower = group(pivot, 0, -0.3, 0);
     if (this.team === 'aqrab') {
       const sleeve = texMat(navyCamoTexture());
-      box(pivot, 0.14, 0.32, 0.14, sleeve, 0, -0.15, 0);
-      box(pivot, 0.15, 0.1, 0.15, 0x1e2330, 0, -0.04, 0); // shoulder pad
-      box(lower, 0.125, 0.28, 0.125, sleeve, 0, -0.14, 0);
-      box(lower, 0.13, 0.08, 0.13, 0x15171c, 0, -0.02, 0); // elbow pad
+      sphere(pivot, 0.075, sleeve, 0, -0.01, 0, 1.05, 0.9, 1); // shoulder
+      taper(pivot, 0.062, 0.05, 0.24, sleeve, 0, -0.15, 0); // upper arm
+      sphere(pivot, 0.08, 0x1e2330, 0, -0.03, 0, 1.0, 0.7, 1.05); // shoulder pad
+      taper(lower, 0.05, 0.042, 0.22, sleeve, 0, -0.13, 0); // forearm
+      sphere(lower, 0.058, 0x15171c, 0, -0.01, 0, 1, 0.8, 1); // elbow pad
     } else {
-      box(pivot, 0.14, 0.32, 0.14, texMat(plaidTexture()), 0, -0.15, 0);
-      box(lower, 0.145, 0.07, 0.145, texMat(plaidTexture()), 0, -0.02, 0); // rolled cuff
-      box(lower, 0.11, 0.24, 0.11, 0xb88a66, 0, -0.16, 0); // bare forearm
+      const shirt = texMat(plaidTexture());
+      sphere(pivot, 0.072, shirt, 0, -0.01, 0, 1.05, 0.9, 1);
+      taper(pivot, 0.06, 0.052, 0.24, shirt, 0, -0.15, 0);
+      tube(lower, 0.058, 0.055, 0.07, shirt, 0, -0.03, 0); // rolled cuff
+      taper(lower, 0.046, 0.036, 0.2, 0xb88a66, 0, -0.15, 0); // bare forearm
     }
-    box(lower, 0.11, 0.1, 0.12, pal.gloves, 0, -0.32, 0);
+    // gloved hand with thumb
+    box(lower, 0.075, 0.1, 0.05, pal.gloves, 0, -0.32, -0.005);
+    box(lower, 0.03, 0.06, 0.03, pal.gloves, side * -0.035, -0.3, -0.035);
     return { pivot, lower };
   }
 
   private buildAqrabTorso(): void {
     const t = this.torso;
-    box(t, 0.44, 0.5, 0.25, texMat(navyCamoTexture()), 0, 0.24, 0); // jacket
-    box(t, 0.48, 0.4, 0.31, 0x1d2230, 0, 0.26, 0); // plate carrier
-    box(t, 0.5, 0.06, 0.33, 0x171b26, 0, 0.44, 0); // shoulder straps
-    for (let i = -1; i <= 1; i++) box(t, 0.12, 0.13, 0.06, 0x232837, i * 0.14, 0.12, -0.18); // mag pouches
-    box(t, 0.08, 0.1, 0.05, 0x232837, 0.17, 0.32, -0.17); // radio pouch
-    cyl(t, 0.006, 0.28, 0x111111, -0.17, 0.62, 0.1, 'y'); // radio antenna
+    const camo = texMat(navyCamoTexture());
+    taper(t, 0.2, 0.165, 0.38, camo, 0, 0.24, 0, 0.62); // jacket body
+    sphere(t, 0.2, camo, 0, 0.43, 0, 1.25, 0.45, 0.65); // shoulders
+    // plate carrier: front + back plates, cummerbund
+    box(t, 0.36, 0.36, 0.07, 0x1d2230, 0, 0.27, -0.12);
+    box(t, 0.36, 0.38, 0.07, 0x1d2230, 0, 0.28, 0.12);
+    tube(t, 0.205, 0.185, 0.14, 0x1a1f2b, 0, 0.14, 0, 0.66);
+    box(t, 0.07, 0.05, 0.27, 0x171b26, -0.15, 0.45, 0); // shoulder straps
+    box(t, 0.07, 0.05, 0.27, 0x171b26, 0.15, 0.45, 0);
+    for (let i = -1; i <= 1; i++) box(t, 0.1, 0.12, 0.05, 0x232837, i * 0.115, 0.15, -0.165); // mag pouches
+    box(t, 0.07, 0.1, 0.045, 0x232837, 0.15, 0.33, -0.16); // radio pouch
+    cyl(t, 0.006, 0.28, 0x111111, -0.15, 0.62, 0.12, 'y'); // radio antenna
     const patch = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.22, 0.08),
-      new THREE.MeshBasicMaterial({ map: labelTexture('AQRAB', '#1b1f2a', '#e9eef5') }),
+      new THREE.PlaneGeometry(0.2, 0.07),
+      new THREE.MeshStandardMaterial({ map: labelTexture('AQRAB', '#1b1f2a', '#e9eef5'), roughness: 0.9 }),
     );
-    patch.position.set(0, 0.3, -0.158);
+    patch.position.set(0, 0.31, -0.157);
     patch.rotation.y = Math.PI;
     t.add(patch);
-    box(t, 0.13, 0.08, 0.13, 0x141518, 0, 0.5, 0); // neck (balaclava)
+    taper(t, 0.058, 0.064, 0.07, 0x141518, 0, 0.52, 0); // neck (balaclava)
   }
 
   private buildSaqrTorso(): void {
     const t = this.torso;
-    box(t, 0.44, 0.5, 0.25, texMat(plaidTexture()), 0, 0.24, 0); // shirt
-    box(t, 0.46, 0.3, 0.29, 0x5b5d39, 0, 0.2, 0); // chest rig
-    box(t, 0.08, 0.22, 0.3, 0x4f5131, -0.15, 0.4, 0); // rig straps
-    box(t, 0.08, 0.22, 0.3, 0x4f5131, 0.15, 0.4, 0);
+    const shirt = texMat(plaidTexture());
+    taper(t, 0.195, 0.165, 0.38, shirt, 0, 0.24, 0, 0.6); // shirt body
+    sphere(t, 0.195, shirt, 0, 0.43, 0, 1.25, 0.45, 0.62); // shoulders
+    // chest rig: front panel, side straps, belt
+    box(t, 0.34, 0.26, 0.06, 0x5b5d39, 0, 0.2, -0.12);
+    box(t, 0.06, 0.24, 0.3, 0x4f5131, -0.14, 0.4, 0);
+    box(t, 0.06, 0.24, 0.3, 0x4f5131, 0.14, 0.4, 0);
+    tube(t, 0.18, 0.175, 0.06, 0x4f5131, 0, 0.12, 0, 0.64);
     for (let i = -1; i <= 1; i++) {
-      box(t, 0.11, 0.15, 0.06, 0x666842, i * 0.13, 0.17, -0.17); // mag pouches
-      box(t, 0.035, 0.05, 0.03, 0x2b2c30, i * 0.13 - 0.02, 0.27, -0.18); // mag tops
-      box(t, 0.035, 0.05, 0.03, 0x2b2c30, i * 0.13 + 0.025, 0.27, -0.18);
+      box(t, 0.095, 0.14, 0.055, 0x666842, i * 0.11, 0.18, -0.16); // mag pouches
+      box(t, 0.032, 0.05, 0.026, 0x2b2c30, i * 0.11 - 0.02, 0.27, -0.165); // mag tops
+      box(t, 0.032, 0.05, 0.026, 0x2b2c30, i * 0.11 + 0.022, 0.27, -0.165);
     }
     // Grenade clipped on the rig
-    const nade = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), mat(0x4e5a2c));
-    nade.position.set(0.2, 0.32, -0.15);
+    const nade = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 2), mat(0x4e5a2c, { rough: 0.6 }));
+    nade.position.set(0.19, 0.32, -0.13);
     t.add(nade);
+    taper(t, 0.052, 0.058, 0.07, 0xb88a66, 0, 0.52, 0); // neck
   }
 
   private buildAqrabHead(h: THREE.Group): void {
-    box(h, 0.24, 0.27, 0.25, 0x18191c, 0, 0.13, 0); // head in balaclava
-    box(h, 0.2, 0.04, 0.02, 0xb98a6a, 0, 0.2, -0.126); // skin strip around eyes
-    box(h, 0.25, 0.075, 0.05, mat(0x2a3540, { shiny: true, emissive: 0x0a1218 }), 0, 0.2, -0.13); // goggles
-    box(h, 0.26, 0.02, 0.24, 0x111111, 0, 0.2, 0.01); // goggle strap
-    box(h, 0.3, 0.13, 0.31, 0x22252b, 0, 0.32, 0.005); // helmet shell
-    box(h, 0.26, 0.05, 0.28, 0x22252b, 0, 0.4, 0.005); // helmet top
-    box(h, 0.31, 0.03, 0.06, 0x1b1d22, 0, 0.26, -0.15); // brim
-    box(h, 0.04, 0.03, 0.12, 0x2d3038, 0.15, 0.3, 0); // side rail
-    box(h, 0.04, 0.03, 0.12, 0x2d3038, -0.15, 0.3, 0);
-    cyl(h, 0.055, 0.04, 0x2a2d33, 0.145, 0.14, 0, 'x', 10); // ear cups
-    cyl(h, 0.055, 0.04, 0x2a2d33, -0.145, 0.14, 0, 'x', 10);
-    box(h, 0.02, 0.02, 0.09, 0x111111, 0.12, 0.08, -0.07); // boom mic
+    sphere(h, 0.115, 0x18191c, 0, 0.13, 0, 0.95, 1.12, 1.02); // head in balaclava
+    box(h, 0.17, 0.035, 0.03, 0xb98a6a, 0, 0.17, -0.1); // skin strip around eyes
+    box(h, 0.22, 0.07, 0.06, mat(0x22303c, { shiny: true, emissive: 0x081016, rough: 0.12 }), 0, 0.175, -0.1); // goggles
+    tube(h, 0.123, 0.123, 0.02, 0x111111, 0, 0.175, 0.005, 1.05); // goggle strap
+    // ballistic helmet: dome + rim + rails + NVG mount
+    dome(h, 0.15, mat(0x22252b, { rough: 0.6 }), 0, 0.2, 0.01, 1, 0.95, 1.05, 0.52);
+    tube(h, 0.152, 0.15, 0.03, 0x1b1d22, 0, 0.205, 0.01, 1.05);
+    box(h, 0.03, 0.03, 0.14, 0x2d3038, 0.145, 0.24, 0.01); // side rails
+    box(h, 0.03, 0.03, 0.14, 0x2d3038, -0.145, 0.24, 0.01);
+    box(h, 0.07, 0.05, 0.03, 0x2d3038, 0, 0.29, -0.13); // NVG shroud
+    cyl(h, 0.055, 0.045, 0x2a2d33, 0.135, 0.13, 0, 'x', 14); // ear cups
+    cyl(h, 0.055, 0.045, 0x2a2d33, -0.135, 0.13, 0, 'x', 14);
+    box(h, 0.015, 0.015, 0.09, 0x111111, 0.11, 0.07, -0.07); // boom mic
   }
 
   private buildSaqrHead(h: THREE.Group): void {
-    const skin = 0xc29672;
-    box(h, 0.22, 0.26, 0.24, skin, 0, 0.14, 0); // head
-    box(h, 0.23, 0.07, 0.25, 0x3a2716, 0, 0.29, 0.01); // hair
-    box(h, 0.23, 0.08, 0.06, 0x3a2716, 0, 0.24, 0.11); // back hair
-    box(h, 0.045, 0.02, 0.01, 0x2b1d12, -0.055, 0.2, -0.121); // brows
-    box(h, 0.045, 0.02, 0.01, 0x2b1d12, 0.055, 0.2, -0.121);
-    box(h, 0.03, 0.025, 0.01, 0x141414, -0.055, 0.17, -0.121); // eyes
-    box(h, 0.03, 0.025, 0.01, 0x141414, 0.055, 0.17, -0.121);
+    const skin = mat(0xc29672, { rough: 0.55 });
+    sphere(h, 0.112, skin, 0, 0.14, 0, 0.93, 1.13, 1.03); // skull
+    sphere(h, 0.07, skin, 0, 0.075, -0.035, 1.05, 0.8, 1.0); // jaw
+    dome(h, 0.118, mat(0x2e1f12, { rough: 0.95 }), 0, 0.165, 0.008, 0.97, 1.05, 1.06, 0.42); // hair
+    sphere(h, 0.022, skin, -0.105, 0.14, 0.0, 0.5, 1, 0.8); // ears
+    sphere(h, 0.022, skin, 0.105, 0.14, 0.0, 0.5, 1, 0.8);
+    box(h, 0.03, 0.05, 0.035, skin, 0, 0.14, -0.112); // nose
+    box(h, 0.04, 0.012, 0.012, 0x2b1d12, -0.04, 0.19, -0.105); // brows
+    box(h, 0.04, 0.012, 0.012, 0x2b1d12, 0.04, 0.19, -0.105);
+    sphere(h, 0.014, 0xf2efe8, -0.04, 0.168, -0.1, 1.3, 0.8, 0.6); // eye whites
+    sphere(h, 0.014, 0xf2efe8, 0.04, 0.168, -0.1, 1.3, 0.8, 0.6);
+    sphere(h, 0.008, 0x2a1a10, -0.04, 0.168, -0.108); // irises
+    sphere(h, 0.008, 0x2a1a10, 0.04, 0.168, -0.108);
     const scarf = texMat(shemaghTexture());
-    box(h, 0.25, 0.13, 0.27, scarf, 0, 0.065, -0.005); // shemagh over nose and mouth
-    box(h, 0.3, 0.1, 0.3, scarf, 0, -0.03, 0.01); // wrapped around the neck
-    box(h, 0.2, 0.12, 0.04, scarf, 0, -0.08, -0.15, 0.3); // hanging front fold
-    box(h, 0.24, 0.025, 0.05, 0x222222, 0, 0.32, 0); // headset band
-    cyl(h, 0.05, 0.05, 0x2e2e2e, 0.13, 0.15, 0, 'x', 10); // ear cups
-    cyl(h, 0.05, 0.05, 0x2e2e2e, -0.13, 0.15, 0, 'x', 10);
-    box(h, 0.015, 0.015, 0.1, 0x111111, -0.11, 0.08, -0.07); // mic
+    tube(h, 0.112, 0.118, 0.11, scarf, 0, 0.075, -0.004, 1.04); // shemagh over nose and mouth
+    tube(h, 0.13, 0.15, 0.1, scarf, 0, -0.02, 0.005, 1.0); // wrapped around the neck
+    box(h, 0.17, 0.12, 0.03, scarf, 0, -0.08, -0.13, 0.3); // hanging front fold
+    tube(h, 0.12, 0.12, 0.02, 0x222222, 0, 0.27, 0.0, 0.3); // headset band
+    cyl(h, 0.048, 0.045, 0x2e2e2e, 0.12, 0.14, 0, 'x', 14); // ear cups
+    cyl(h, 0.048, 0.045, 0x2e2e2e, -0.12, 0.14, 0, 'x', 14);
+    box(h, 0.012, 0.012, 0.09, 0x111111, -0.1, 0.08, -0.07); // mic
   }
 }
 

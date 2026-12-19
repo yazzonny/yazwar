@@ -312,7 +312,13 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
         )
           return null;
         const slot = typeof r.slot === 'number' ? r.slot | 0 : 0;
-        cmds.push({ seq: r.seq, buttons: r.buttons | 0, yaw: r.yaw, pitch: r.pitch, slot: slot >= 0 && slot <= 3 ? slot : 0 });
+        cmds.push({
+          seq: r.seq,
+          buttons: r.buttons | 0,
+          yaw: r.yaw,
+          pitch: r.pitch,
+          slot: slot >= 0 && slot <= 3 ? slot : 0,
+        });
       }
       const vt = typeof m.vt === 'number' && Number.isFinite(m.vt) ? m.vt : undefined;
       return { t: 'input', cmds, vt };
@@ -324,7 +330,11 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'ping':
       if (typeof m.time !== 'number') return null;
-      return { t: 'ping', time: m.time, rtt: typeof m.rtt === 'number' && Number.isFinite(m.rtt) ? m.rtt : undefined };
+      return {
+        t: 'ping',
+        time: m.time,
+        rtt: typeof m.rtt === 'number' && Number.isFinite(m.rtt) ? m.rtt : undefined,
+      };
     case 'team':
       return m.team === 'saqr' || m.team === 'aqrab' ? { t: 'team', team: m.team } : null;
     case 'ready':

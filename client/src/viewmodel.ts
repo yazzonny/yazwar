@@ -20,11 +20,41 @@ interface Hold {
 }
 
 const HOLDS: Record<string, Hold> = {
-  raad: { pos: [0.17, -0.2, -0.44], rot: [0, 0.04, 0], grip: [0, -0.06, 0.05], fore: [0, -0.01, -0.34], eject: [0.03, 0.06, -0.1] },
-  sahm: { pos: [0.17, -0.2, -0.44], rot: [0, 0.04, 0], grip: [0, -0.07, 0.05], fore: [0, 0.0, -0.36], eject: [0.03, 0.06, -0.06] },
-  nasr: { pos: [0.17, -0.2, -0.46], rot: [0, 0.03, 0], grip: [0, -0.08, 0.08], fore: [0, -0.03, -0.38], eject: [0.04, 0.08, 0.0] },
-  gnat: { pos: [0.16, -0.18, -0.4], rot: [0, 0.05, 0], grip: [0, -0.08, 0.05], fore: [0, -0.09, -0.17], eject: [0.03, 0.06, -0.06] },
-  sparrow: { pos: [0.13, -0.15, -0.38], rot: [0, 0.06, 0], grip: [0, -0.06, 0.02], fore: [-0.02, -0.07, 0.02], eject: [0.02, 0.06, -0.05] },
+  raad: {
+    pos: [0.17, -0.2, -0.44],
+    rot: [0, 0.04, 0],
+    grip: [0, -0.06, 0.05],
+    fore: [0, -0.01, -0.34],
+    eject: [0.03, 0.06, -0.1],
+  },
+  sahm: {
+    pos: [0.17, -0.2, -0.44],
+    rot: [0, 0.04, 0],
+    grip: [0, -0.07, 0.05],
+    fore: [0, 0.0, -0.36],
+    eject: [0.03, 0.06, -0.06],
+  },
+  nasr: {
+    pos: [0.17, -0.2, -0.46],
+    rot: [0, 0.03, 0],
+    grip: [0, -0.08, 0.08],
+    fore: [0, -0.03, -0.38],
+    eject: [0.04, 0.08, 0.0],
+  },
+  gnat: {
+    pos: [0.16, -0.18, -0.4],
+    rot: [0, 0.05, 0],
+    grip: [0, -0.08, 0.05],
+    fore: [0, -0.09, -0.17],
+    eject: [0.03, 0.06, -0.06],
+  },
+  sparrow: {
+    pos: [0.13, -0.15, -0.38],
+    rot: [0, 0.06, 0],
+    grip: [0, -0.06, 0.02],
+    fore: [-0.02, -0.07, 0.02],
+    eject: [0.02, 0.06, -0.05],
+  },
   khanjar: { pos: [0.18, -0.19, -0.38], rot: [0.25, 0.2, -0.3], grip: [0, 0, 0], fore: null, eject: null },
 };
 
@@ -89,7 +119,12 @@ export class ViewModel {
     this.root.add(this.armR, this.armL);
 
     this.flash = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
+      new THREE.SpriteMaterial({
+        map: flashTexture(),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+      }),
     );
     this.flash.visible = false;
   }
@@ -143,7 +178,12 @@ export class ViewModel {
     let sh = this.shells.find((x) => x.life <= 0);
     if (!sh) {
       if (this.shells.length > 12) return;
-      sh = { mesh: new THREE.Mesh(this.shellGeo, this.shellMat), v: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0 };
+      sh = {
+        mesh: new THREE.Mesh(this.shellGeo, this.shellMat),
+        v: new THREE.Vector3(),
+        spin: new THREE.Vector3(),
+        life: 0,
+      };
       this.root.add(sh.mesh);
       this.shells.push(sh);
     }
@@ -189,10 +229,18 @@ export class ViewModel {
     const k = this.kick;
 
     const hp = this.holder.position;
-    hp.set(h.pos[0] + bx + this.swayX, h.pos[1] + by + this.swayY - d * d * 0.3 - r * 0.08, h.pos[2] + k * 0.035);
+    hp.set(
+      h.pos[0] + bx + this.swayX,
+      h.pos[1] + by + this.swayY - d * d * 0.3 - r * 0.08,
+      h.pos[2] + k * 0.035,
+    );
     const hr = this.holder.rotation;
     hr.order = 'YXZ';
-    hr.set(h.rot[0] + k * 0.07 - r * 0.55 + d * 0.6, h.rot[1] + this.swayX * 2 + k * this.kickSide * 0.05, h.rot[2] + r * 0.5 - this.swayX * 1.5);
+    hr.set(
+      h.rot[0] + k * 0.07 - r * 0.55 + d * 0.6,
+      h.rot[1] + this.swayX * 2 + k * this.kickSide * 0.05,
+      h.rot[2] + r * 0.5 - this.swayX * 1.5,
+    );
 
     if (this.modelId === 'khanjar' && this.slash < 1) {
       const s = Math.sin(Math.PI * this.slash);

@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { INTERP_DELAY_MS, PLAYER_HEIGHT, type PlayerSnapshot, type Team, type WeaponId } from '@yazwar/shared';
+import {
+  INTERP_DELAY_MS,
+  PLAYER_HEIGHT,
+  type PlayerSnapshot,
+  type Team,
+  type WeaponId,
+} from '@yazwar/shared';
 import { CharacterModel } from './models/character';
 import { modelFor } from './models/weapons';
 
@@ -141,9 +147,10 @@ export class RemotePlayers {
   constructor(private readonly scene: THREE.Scene) {}
 
   ingest(players: PlayerSnapshot[], serverTime: number, selfId: string): void {
+    // offset = clock difference minus this snapshot's network delay, so the LARGEST offset seen is the
+    // least-delayed snapshot. Keep that, and let it sink slowly (2 ms per snapshot) to follow clock drift.
     const offset = serverTime - Date.now();
-    // Track the smallest offset seen (least network delay), drifting slowly to follow clock changes.
-    this.clockOffset = this.clockOffset === null ? offset : Math.min(offset, this.clockOffset + 2);
+    this.clockOffset = this.clockOffset === null ? offset : Math.max(offset, this.clockOffset - 2);
 
     const seen = new Set<string>();
     for (const p of players) {

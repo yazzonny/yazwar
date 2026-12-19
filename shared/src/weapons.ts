@@ -84,7 +84,14 @@ export const MAX_PENETRATIONS = 2;
 export const PENETRATION_DAMAGE_KEEP = 0.6;
 
 /** Deterministic recoil pattern generator: climbs, then sways side to side. */
-function pattern(shots: number, up: number, side: number, freq: number, phase: number, climbShots = 10): [number, number][] {
+function pattern(
+  shots: number,
+  up: number,
+  side: number,
+  freq: number,
+  phase: number,
+  climbShots = 10,
+): [number, number][] {
   const out: [number, number][] = [];
   let pitch = 0;
   for (let i = 0; i < shots; i++) {

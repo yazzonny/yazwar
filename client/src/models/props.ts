@@ -15,11 +15,13 @@ function glass(color: number, opacity: number): THREE.Material {
   const k = `${color}|${opacity}`;
   let m = glassCache.get(k);
   if (!m) {
-    m = new THREE.MeshPhongMaterial({
+    m = new THREE.MeshPhysicalMaterial({
       color,
       transparent: true,
-      opacity,
-      shininess: 90,
+      opacity: Math.min(0.4, opacity),
+      roughness: 0.05,
+      metalness: 0,
+      envMapIntensity: 0.7,
       depthWrite: false,
       side: THREE.DoubleSide,
     });

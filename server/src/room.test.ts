@@ -78,7 +78,10 @@ describe('room combat', () => {
     room.teleport(dummy, 0, 0, -30, 0);
     let seq = 0;
     const pitch = Math.atan2(1.3 - eyeHeight(false), 8);
-    room.queueInputs(me, Array.from({ length: 40 }, () => ({ seq: ++seq, buttons: 0, yaw: 0, pitch, slot: 0 })));
+    room.queueInputs(
+      me,
+      Array.from({ length: 40 }, () => ({ seq: ++seq, buttons: 0, yaw: 0, pitch, slot: 0 })),
+    );
     for (let i = 0; i < 40; i++) {
       clock += 1000 / 30;
       room.update(1 / 30);

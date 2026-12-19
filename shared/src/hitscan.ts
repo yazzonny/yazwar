@@ -53,7 +53,14 @@ export function hitboxes(t: HitTarget): { part: HitPart; box: AABB }[] {
   const k = t.crouch ? CROUCH_SCALE : 1;
   return PARTS.map(([part, y0, y1, w]) => ({
     part,
-    box: { minX: t.x - w, maxX: t.x + w, minY: t.y + y0 * k, maxY: t.y + y1 * k, minZ: t.z - w, maxZ: t.z + w },
+    box: {
+      minX: t.x - w,
+      maxX: t.x + w,
+      minY: t.y + y0 * k,
+      maxY: t.y + y1 * k,
+      minZ: t.z - w,
+      maxZ: t.z + w,
+    },
   }));
 }
 
@@ -146,6 +153,11 @@ export function traceBullet(
     }
     return { hit: null, impacts, end: at(o, d, s.t0) };
   }
-  if (best) return { hit: { id: best.id, part: best.part, dist: best.t, point: at(o, d, best.t), factor }, impacts, end: at(o, d, best.t) };
+  if (best)
+    return {
+      hit: { id: best.id, part: best.part, dist: best.t, point: at(o, d, best.t), factor },
+      impacts,
+      end: at(o, d, best.t),
+    };
   return { hit: null, impacts, end: at(o, d, range) };
 }

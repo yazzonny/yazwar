@@ -80,7 +80,8 @@ export class Effects {
     );
     this.points.frustumCulled = false;
     scene.add(this.points);
-    for (let i = 0; i < MAX_PARTICLES; i++) this.parts.push({ life: 0, max: 1, vx: 0, vy: 0, vz: 0, gravity: 0 });
+    for (let i = 0; i < MAX_PARTICLES; i++)
+      this.parts.push({ life: 0, max: 1, vx: 0, vy: 0, vz: 0, gravity: 0 });
 
     this.light = new THREE.PointLight(0xffc070, 0, 9, 2);
     scene.add(this.light);
@@ -179,7 +180,15 @@ export class Effects {
     this.lightT = 0.06;
   }
 
-  private particle(p: THREE.Vector3, vx: number, vy: number, vz: number, col: number[], life: number, gravity: number): void {
+  private particle(
+    p: THREE.Vector3,
+    vx: number,
+    vy: number,
+    vz: number,
+    col: number[],
+    life: number,
+    gravity: number,
+  ): void {
     const i = this.nextPart;
     this.nextPart = (this.nextPart + 1) % MAX_PARTICLES;
     const q = this.parts[i];

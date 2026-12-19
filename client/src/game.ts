@@ -37,6 +37,7 @@ import { modelFor } from './models/weapons';
 import { Net } from './net';
 import { RemotePlayers, TEAM_COLORS, type RemotePlayer } from './players';
 import { ViewModel } from './viewmodel';
+import { Post } from './post';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLDivElement;
@@ -55,6 +56,7 @@ const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 1500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 const quality = (new URLSearchParams(location.search).get('q') as Quality) || 'medium';
+const post = new Post(renderer, scene, camera, quality);
 let map: GameMap | null = null;
 let world: CollisionWorld | undefined;
 let yawInitialised = false;
@@ -66,6 +68,7 @@ function resize(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
+  post.setSize(w, h);
   // 90° horizontal FOV -> vertical FOV for Three.js
   baseFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(90) / 2) / (w / h)));
   camera.fov = baseFov;
@@ -230,18 +233,21 @@ net.on((msg) => {
       const k = names.get(msg.killer);
       const v = names.get(msg.victim);
       hud.kill(k, v, msg.weapon, msg.head, msg.wall, msg.killer === selfId || msg.victim === selfId);
-      if (msg.victim === selfId) killedBy = `${k?.name ?? '?'} · ${WEAPONS[msg.weapon].nameAr}${msg.head ? ' · رأس' : ''}`;
+      if (msg.victim === selfId)
+        killedBy = `${k?.name ?? '?'} · ${WEAPONS[msg.weapon].nameAr}${msg.head ? ' · رأس' : ''}`;
       break;
     }
     case 'error':
       statusEl.textContent =
-        ({
-          room_not_found: 'الغرفة غير موجودة — سيتم إنشاء غرفة جديدة…',
-          room_full: 'الغرفة ممتلئة (12 لاعب)',
-          bad_password: 'كلمة السر غير صحيحة',
-          kicked: 'تم طردك من الغرفة',
-          team_full: 'الفريق ممتلئ',
-        } as Record<string, string>)[msg.message] ?? msg.message;
+        (
+          {
+            room_not_found: 'الغرفة غير موجودة — سيتم إنشاء غرفة جديدة…',
+            room_full: 'الغرفة ممتلئة (12 لاعب)',
+            bad_password: 'كلمة السر غير صحيحة',
+            kicked: 'تم طردك من الغرفة',
+            team_full: 'الفريق ممتلئ',
+          } as Record<string, string>
+        )[msg.message] ?? msg.message;
       if (msg.message === 'room_not_found') {
         setTimeout(() => net.send({ t: 'join', name: playerName(), color: playerColor(), room: '' }), 1200);
       }
@@ -331,7 +337,13 @@ function onLocalEvent(e: WeaponEvent): void {
   }
 }
 
-function onRemoteShot(id: string, weapon: keyof typeof WEAPONS, o: P3, ends: P3[], impacts: { point: P3; normal: P3 }[]): void {
+function onRemoteShot(
+  id: string,
+  weapon: keyof typeof WEAPONS,
+  o: P3,
+  ends: P3[],
+  impacts: { point: P3; normal: P3 }[],
+): void {
   const rp: RemotePlayer | undefined = remotes.get(id);
   const def = WEAPONS[weapon];
   const src = v1.set(...o);
@@ -342,7 +354,13 @@ function onRemoteShot(id: string, weapon: keyof typeof WEAPONS, o: P3, ends: P3[
   }
   rp?.model.fireKick();
   const muzzle = rp ? rp.model.muzzle.getWorldPosition(new THREE.Vector3()) : src.clone();
-  effects.muzzleFlash(muzzle, v2.set(...(ends[0] ?? o)).sub(muzzle).normalize());
+  effects.muzzleFlash(
+    muzzle,
+    v2
+      .set(...(ends[0] ?? o))
+      .sub(muzzle)
+      .normalize(),
+  );
   sound.gunshot(def.kind, muzzle, muffled, weapon === 'sahm');
   for (const e of ends) effects.tracer(muzzle, v2.set(...e), def.pellets > 1 ? 0.3 : 0.5);
   for (const im of impacts) {
@@ -409,7 +427,13 @@ function frame(now: number): void {
         );
       }
       first = false;
-      const cmd: InputCmd = { seq: ++seq, buttons: input.buttons(), yaw: input.yaw, pitch: input.pitch, slot };
+      const cmd: InputCmd = {
+        seq: ++seq,
+        buttons: input.buttons(),
+        yaw: input.yaw,
+        pitch: input.pitch,
+        slot,
+      };
       if (alive) {
         const events: WeaponEvent[] = [];
         simulate(cmd, events); // client-side prediction
@@ -474,10 +498,20 @@ function frame(now: number): void {
     }
     input.sensScale = scoped ? fov / baseFov : 1;
     hud.setScope(scoped);
-    const mode = def.kind === 'melee' ? '' : def.burst ? (ws.burstMode ? 'رشقة ×3' : 'تلقائي') : def.auto ? 'تلقائي' : 'طلقة';
+    const mode =
+      def.kind === 'melee'
+        ? ''
+        : def.burst
+          ? ws.burstMode
+            ? 'رشقة ×3'
+            : 'تلقائي'
+          : def.auto
+            ? 'تلقائي'
+            : 'طلقة';
     hud.setAmmo(h.id, h.mag, h.reserve, ws.reloadUntil > 0 ? 'تذخير…' : mode);
     const spread = currentSpread(ws, moveCtx());
-    const gap = 3 + (Math.tan(spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * (window.innerHeight / 2);
+    const gap =
+      3 + (Math.tan(spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * (window.innerHeight / 2);
     hud.setCrosshair(gap, alive && !scoped);
     if (vm) {
       vm.visible = alive && !scoped;
@@ -494,7 +528,7 @@ function frame(now: number): void {
   sound.setListener(camera);
   updateLocation();
   renderer.autoClear = true;
-  renderer.render(scene, camera);
+  post.render();
   if (vm && vm.visible) {
     renderer.autoClear = false;
     renderer.clearDepth();
@@ -562,7 +596,9 @@ window.__yazwar = {
     ...stats,
   }),
   dummies: () =>
-    [...remotes.all()].filter((r) => r.alive && r.team !== selfTeam).map((r) => ({ id: r.id, ...r.group.position })),
+    [...remotes.all()]
+      .filter((r) => r.alive && r.team !== selfTeam)
+      .map((r) => ({ id: r.id, ...r.group.position })),
   /** Teleport (server must run with YAZWAR_DEBUG=1). */
   tp: (x: number, y: number, z: number, yaw: number) => {
     net.send({ t: 'tp', x, y, z, yaw });

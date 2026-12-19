@@ -1,31 +1,90 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Small helpers for building low-poly models from primitives. Materials and geometries are cached. */
 
 const matCache = new Map<string, THREE.Material>();
-const boxCache = new Map<string, THREE.BoxGeometry>();
+const boxCache = new Map<string, THREE.BufferGeometry>();
 
-export function mat(color: number, opts: { emissive?: number; shiny?: boolean } = {}): THREE.Material {
-  const key = `${color}|${opts.emissive ?? 0}|${opts.shiny ? 1 : 0}`;
+/**
+ * Physically based material. Dark, near-neutral colours with `shiny` read as gun metal; everything else is
+ * matte (cloth, wood, plastic, paint).
+ */
+export function mat(
+  color: number,
+  opts: { emissive?: number; shiny?: boolean; rough?: number } = {},
+): THREE.Material {
+  const key = `${color}|${opts.emissive ?? 0}|${opts.shiny ? 1 : 0}|${opts.rough ?? -1}`;
   let m = matCache.get(key);
   if (!m) {
-    m = opts.shiny
-      ? new THREE.MeshPhongMaterial({ color, flatShading: true, shininess: 60, emissive: opts.emissive ?? 0 })
-      : new THREE.MeshLambertMaterial({ color, flatShading: true, emissive: opts.emissive ?? 0 });
+    const c = new THREE.Color(color);
+    const hsl = { h: 0, s: 0, l: 0 };
+    c.getHSL(hsl);
+    const metallic = opts.shiny && hsl.s < 0.35;
+    m = new THREE.MeshStandardMaterial({
+      color,
+      roughness: opts.rough ?? (opts.shiny ? 0.32 : 0.78),
+      metalness: metallic ? 0.75 : opts.shiny ? 0.15 : 0.02,
+      emissive: opts.emissive ?? 0,
+      emissiveIntensity: opts.emissive ? 1.5 : 1,
+    });
     matCache.set(key, m);
   }
   return m;
 }
 
+/** Cloth material with a woven normal map. */
 export function texMat(tex: THREE.Texture): THREE.Material {
-  return new THREE.MeshLambertMaterial({ map: tex, flatShading: true });
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    normalMap: fabricNormal(),
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 0.9,
+    metalness: 0,
+  });
 }
 
-function boxGeo(w: number, h: number, d: number): THREE.BoxGeometry {
+let fabric: THREE.CanvasTexture | null = null;
+/** Fine weave bumps shared by all cloth. */
+export function fabricNormal(): THREE.CanvasTexture {
+  if (fabric) return fabric;
+  const s = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const img = g.createImageData(s, s);
+  for (let y = 0; y < s; y++)
+    for (let x = 0; x < s; x++) {
+      // over/under weave: alternating slopes per 4px cell
+      const cell = (Math.floor(x / 4) + Math.floor(y / 4)) % 2;
+      const fx = ((x % 4) - 1.5) / 1.5;
+      const fy = ((y % 4) - 1.5) / 1.5;
+      const nx = cell ? fx * 0.5 : 0;
+      const ny = cell ? 0 : fy * 0.5;
+      const i = (y * s + x) * 4;
+      img.data[i] = Math.round((nx * 0.5 + 0.5) * 255);
+      img.data[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      img.data[i + 2] = 230;
+      img.data[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  fabric = new THREE.CanvasTexture(c);
+  fabric.wrapS = fabric.wrapT = THREE.RepeatWrapping;
+  fabric.repeat.set(6, 6);
+  return fabric;
+}
+
+/** Small parts get softly rounded edges (characters, weapons, prop details); big blocks stay sharp. */
+function boxGeo(w: number, h: number, d: number): THREE.BufferGeometry {
   const key = `${w}|${h}|${d}`;
   let g = boxCache.get(key);
   if (!g) {
-    g = new THREE.BoxGeometry(w, h, d);
+    const min = Math.min(w, h, d);
+    g =
+      min <= 0.5 && min > 0.004
+        ? new RoundedBoxGeometry(w, h, d, 2, Math.min(min * 0.28, 0.035))
+        : new THREE.BoxGeometry(w, h, d);
     boxCache.set(key, g);
   }
   return g;
@@ -66,7 +125,7 @@ export function cyl(
   r2 = r,
 ): THREE.Mesh {
   const m = new THREE.Mesh(
-    new THREE.CylinderGeometry(r2, r, len, segments),
+    new THREE.CylinderGeometry(r2, r, len, Math.max(segments, 14)),
     typeof material === 'number' ? mat(material) : material,
   );
   m.position.set(x, y, z);
@@ -88,9 +147,24 @@ function canvasTex(
   size: number,
   draw: (g: CanvasRenderingContext2D, s: number) => void,
 ): THREE.CanvasTexture {
+  const scale = 4;
   const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d') as CanvasRenderingContext2D, size);
+  c.width = c.height = size * scale;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.scale(scale, scale);
+  draw(g, size);
+  // thread-level noise so cloth isn't flat colour
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const img = g.getImageData(0, 0, c.width, c.height);
+  let seed = 99;
+  for (let i = 0; i < img.data.length; i += 4) {
+    seed = (seed * 16807) % 2147483647;
+    const n = (seed / 2147483647 - 0.5) * 22;
+    img.data[i] = Math.max(0, Math.min(255, img.data[i] + n));
+    img.data[i + 1] = Math.max(0, Math.min(255, img.data[i + 1] + n));
+    img.data[i + 2] = Math.max(0, Math.min(255, img.data[i + 2] + n));
+  }
+  g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -168,4 +242,152 @@ export function labelTexture(text: string, bg: string, fg: string): THREE.Canvas
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+// ---------------- smooth shapes for anatomy ----------------
+const geoCache = new Map<string, THREE.BufferGeometry>();
+function cached(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = geoCache.get(key);
+  if (!g) geoCache.set(key, (g = make()));
+  return g;
+}
+
+/** Tapered limb/torso segment (vertical), elliptical cross-section via `sz`. Centre at (x, y, z). */
+export function taper(
+  parent: THREE.Object3D,
+  rTop: number,
+  rBottom: number,
+  h: number,
+  material: THREE.Material | number,
+  x = 0,
+  y = 0,
+  z = 0,
+  sz = 1,
+): THREE.Mesh {
+  const g = cached(`t|${rTop}|${rBottom}|${h}`, () => {
+    // capped with half-spheres so joints look rounded
+    const parts = new THREE.CylinderGeometry(rTop, rBottom, h, 18, 1, false);
+    return parts;
+  });
+  const m = new THREE.Mesh(g, typeof material === 'number' ? mat(material) : material);
+  m.position.set(x, y, z);
+  m.scale.set(1, 1, sz);
+  parent.add(m);
+  const capT = sphere(parent, rTop, material, x, y + h / 2, z, 1, 0.6, sz);
+  const capB = sphere(parent, rBottom, material, x, y - h / 2, z, 1, 0.6, sz);
+  void capT;
+  void capB;
+  return m;
+}
+
+/** Ellipsoid. */
+export function sphere(
+  parent: THREE.Object3D,
+  r: number,
+  material: THREE.Material | number,
+  x = 0,
+  y = 0,
+  z = 0,
+  sx = 1,
+  sy = 1,
+  sz = 1,
+): THREE.Mesh {
+  const g = cached(`s|${r}`, () => new THREE.SphereGeometry(r, 20, 14));
+  const m = new THREE.Mesh(g, typeof material === 'number' ? mat(material) : material);
+  m.position.set(x, y, z);
+  m.scale.set(sx, sy, sz);
+  parent.add(m);
+  return m;
+}
+
+/** Upper half of a sphere (helmets, hair caps). */
+export function dome(
+  parent: THREE.Object3D,
+  r: number,
+  material: THREE.Material | number,
+  x = 0,
+  y = 0,
+  z = 0,
+  sx = 1,
+  sy = 1,
+  sz = 1,
+  cut = 0.55,
+): THREE.Mesh {
+  const g = cached(
+    `d|${r}|${cut}`,
+    () => new THREE.SphereGeometry(r, 22, 12, 0, Math.PI * 2, 0, Math.PI * cut),
+  );
+  const m = new THREE.Mesh(g, typeof material === 'number' ? mat(material) : material);
+  m.position.set(x, y, z);
+  m.scale.set(sx, sy, sz);
+  parent.add(m);
+  return m;
+}
+
+/** Open tube (scarf wraps, collars). */
+export function tube(
+  parent: THREE.Object3D,
+  rTop: number,
+  rBottom: number,
+  h: number,
+  material: THREE.Material | number,
+  x = 0,
+  y = 0,
+  z = 0,
+  sz = 1,
+): THREE.Mesh {
+  const g = cached(
+    `u|${rTop}|${rBottom}|${h}`,
+    () => new THREE.CylinderGeometry(rTop, rBottom, h, 20, 1, true),
+  );
+  const mt = typeof material === 'number' ? mat(material) : material;
+  (mt as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  const m = new THREE.Mesh(g, mt);
+  m.position.set(x, y, z);
+  m.scale.set(1, 1, sz);
+  parent.add(m);
+  return m;
+}
+
+/**
+ * Merge the static meshes directly under each group into one mesh per material (keeps sub-groups, so
+ * animated limbs still move). Cuts draw calls per character from ~80 to ~25.
+ */
+export function mergeStatic(root: THREE.Object3D): void {
+  const groups: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) groups.push(o);
+  });
+  for (const g of groups) {
+    const byMat = new Map<THREE.Material, THREE.Mesh[]>();
+    for (const c of g.children) {
+      if (!(c instanceof THREE.Mesh) || c.children.length > 0 || Array.isArray(c.material)) continue;
+      let list = byMat.get(c.material);
+      if (!list) byMat.set(c.material, (list = []));
+      list.push(c);
+    }
+    for (const [material, meshes] of byMat) {
+      if (meshes.length < 2) continue;
+      const geos = meshes.map((m) => {
+        m.updateMatrix();
+        let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        for (const name of Object.keys(geo.attributes))
+          if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+        if (!geo.getAttribute('uv'))
+          geo.setAttribute(
+            'uv',
+            new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 2), 2),
+          );
+        geo = geo.applyMatrix4(m.matrix);
+        return geo;
+      });
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((x) => x.dispose());
+      if (!merged) continue;
+      for (const m of meshes) g.remove(m);
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.castShadow = true;
+      g.add(mesh);
+    }
+  }
 }

@@ -148,7 +148,9 @@ wss.on('connection', (ws) => {
           token: player.token,
         });
         room.markLobbyDirty();
-        console.log(`[room ${room.code}] ${player.name} (${player.id}) ${back ? 'rejoined' : 'joined'} — ${room.humans} human(s)`);
+        console.log(
+          `[room ${room.code}] ${player.name} (${player.id}) ${back ? 'rejoined' : 'joined'} — ${room.humans} human(s)`,
+        );
         break;
       }
       case 'input':

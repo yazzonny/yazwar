@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import {
   Btn,
   INPUT_DT,
+  INTERP_DELAY_MS,
   MAX_PLAYERS_PER_TEAM,
   MAX_REWIND_MS,
   RECONNECT_SECONDS,
@@ -197,7 +198,8 @@ export class Room {
     let team: Team | null = null;
     const s = this.teamCount('saqr');
     const a = this.teamCount('aqrab');
-    if (s < MAX_PLAYERS_PER_TEAM || a < MAX_PLAYERS_PER_TEAM) team = s <= a && s < MAX_PLAYERS_PER_TEAM ? 'saqr' : 'aqrab';
+    if (s < MAX_PLAYERS_PER_TEAM || a < MAX_PLAYERS_PER_TEAM)
+      team = s <= a && s < MAX_PLAYERS_PER_TEAM ? 'saqr' : 'aqrab';
     if (!team) return { ok: false, error: 'room_full' };
     const p = this.addPlayer(socket, name, color, team);
     if (!this.hostId) this.hostId = p.id;
@@ -226,7 +228,14 @@ export class Room {
     return !!token && this.banned.has(token);
   }
 
-  addPlayer(socket: WebSocket | null, name: string, color: number, forceTeam?: Team, bot = false, dummy = false): Player {
+  addPlayer(
+    socket: WebSocket | null,
+    name: string,
+    color: number,
+    forceTeam?: Team,
+    bot = false,
+    dummy = false,
+  ): Player {
     const id = `${bot ? 'b' : 'p'}${this.nextId}`;
     const num = this.nextId++;
     let team: Team;
@@ -427,7 +436,14 @@ export class Room {
       phase: this.phase,
       players: [...this.players.values()]
         .filter((p) => !p.dummy)
-        .map((p) => ({ id: p.id, name: p.name, team: p.team, ready: p.ready, bot: p.bot, connected: p.connected })),
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          team: p.team,
+          ready: p.ready,
+          bot: p.bot,
+          connected: p.connected,
+        })),
     };
   }
 
@@ -439,7 +455,8 @@ export class Room {
       const enemy: Team = others[0].team === 'saqr' ? 'aqrab' : 'saqr';
       for (const d of dummies) if (d.team !== enemy) this.players.delete(d.id);
       const have = [...this.players.values()].filter((p) => p.dummy).length;
-      for (let i = have; i < DUMMY_COUNT; i++) this.addPlayer(null, `هدف ${i + 1}`, 0x888888, enemy, true, true);
+      for (let i = have; i < DUMMY_COUNT; i++)
+        this.addPlayer(null, `هدف ${i + 1}`, 0x888888, enemy, true, true);
     } else for (const d of dummies) this.players.delete(d.id);
   }
 
@@ -510,7 +527,13 @@ export class Room {
     p.pitch = pitch;
     const events: WeaponEvent[] = [];
     const m = p.move;
-    stepWeapon(p.weapons, c, INPUT_DT, { speed: Math.hypot(m.vx, m.vz), onGround: m.onGround, crouch: m.crouch }, events);
+    stepWeapon(
+      p.weapons,
+      c,
+      INPUT_DT,
+      { speed: Math.hypot(m.vx, m.vz), onGround: m.onGround, crouch: m.crouch },
+      events,
+    );
     for (const e of events) {
       if (e.type === 'fire') this.fire(p, e.weapon, e.dirs);
       else if (e.type === 'reload' || e.type === 'dry' || e.type === 'switch')
@@ -538,7 +561,8 @@ export class Room {
       }
     }
     const n = Math.round(dt / INPUT_DT);
-    for (let i = 0; i < n; i++) p.queue.push({ seq: p.ack + p.queue.length + 1, buttons, yaw, pitch: 0, slot: 0 });
+    for (let i = 0; i < n; i++)
+      p.queue.push({ seq: p.ack + p.queue.length + 1, buttons, yaw, pitch: 0, slot: 0 });
   }
 
   private respawn(p: Player): void {
@@ -565,7 +589,8 @@ export class Room {
   /** Player hitboxes as the shooter saw them (lag compensation). */
   private targetsAt(shooter: Player): HitTarget[] {
     const now = this.now();
-    const vt = Math.max(now - MAX_REWIND_MS, Math.min(now, shooter.viewTime));
+    // 200 ms of network lag on top of the 100 ms interpolation delay every client renders with
+    const vt = Math.max(now - MAX_REWIND_MS - INTERP_DELAY_MS, Math.min(now, shooter.viewTime));
     const h = this.history;
     let a: HistoryEntry | null = null;
     let b: HistoryEntry | null = null;
@@ -625,21 +650,37 @@ export class Room {
         cur.dmg += res.health;
         cur.armor += res.armor;
         if (r.hit.part === 'head') cur.part = 'head';
-      } else dealt.set(victim, { dmg: res.health, armor: res.armor, part: r.hit.part, wall: r.hit.factor < 1 });
+      } else
+        dealt.set(victim, { dmg: res.health, armor: res.armor, part: r.hit.part, wall: r.hit.factor < 1 });
     }
-    this.broadcast({ t: 'shot', id: p.id, weapon, o: r3(o), ends: ends.map(r3), impacts: impacts.map(roundImpact) }, p);
+    this.broadcast(
+      { t: 'shot', id: p.id, weapon, o: r3(o), ends: ends.map(r3), impacts: impacts.map(roundImpact) },
+      p,
+    );
     for (const [victim, d] of dealt) this.damage(p, victim, weapon, d.dmg, d.armor, d.part, d.wall);
   }
 
   /** Apply damage; public so tests can drive it. */
-  damage(attacker: Player, victim: Player, weapon: WeaponId, dmg: number, armorLoss: number, part: HitPart, wall: boolean): void {
+  damage(
+    attacker: Player,
+    victim: Player,
+    weapon: WeaponId,
+    dmg: number,
+    armorLoss: number,
+    part: HitPart,
+    wall: boolean,
+  ): void {
     if (!victim.alive) return;
     victim.armor = Math.max(0, victim.armor - armorLoss);
     if (victim.armor === 0) victim.helmet = false;
     victim.hp -= dmg;
     const kill = victim.hp <= 0;
     this.send(attacker, { t: 'hit', target: victim.id, dmg, part, kill });
-    this.send(victim, { t: 'hurt', dmg, from: r3([attacker.move.x, attacker.move.y + 1.4, attacker.move.z]) });
+    this.send(victim, {
+      t: 'hurt',
+      dmg,
+      from: r3([attacker.move.x, attacker.move.y + 1.4, attacker.move.z]),
+    });
     if (kill) {
       victim.hp = 0;
       victim.alive = false;
@@ -647,7 +688,14 @@ export class Room {
       victim.deaths++;
       attacker.kills++;
       victim.queue.length = 0;
-      this.broadcast({ t: 'kill', killer: attacker.id, victim: victim.id, weapon, head: part === 'head', wall });
+      this.broadcast({
+        t: 'kill',
+        killer: attacker.id,
+        victim: victim.id,
+        weapon,
+        head: part === 'head',
+        wall,
+      });
     }
   }
 

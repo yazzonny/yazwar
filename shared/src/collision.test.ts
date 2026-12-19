@@ -16,7 +16,8 @@ const floor = box(-50, -1, -50, 50, 0, 50);
 
 function walk(world: CollisionWorld, buttons: number, steps: number, x = 0, z = 0, y = 0) {
   const s = createMoveState(x, z, y);
-  for (let i = 0; i < steps; i++) stepMovement(s, { seq: i, buttons, yaw: 0, pitch: 0, slot: 0 }, INPUT_DT, world);
+  for (let i = 0; i < steps; i++)
+    stepMovement(s, { seq: i, buttons, yaw: 0, pitch: 0, slot: 0 }, INPUT_DT, world);
   return s;
 }
 

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CharacterModel } from './models/character';
+import { Post } from './post';
 import { buildWeapon, WEAPON_MODEL_INFO, type WeaponModelId } from './models/weapons';
 
 /** Character + weapon showcase (open with `?showcase`). Drag to rotate, wheel to zoom. */
@@ -17,6 +19,10 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x23272e);
 scene.fog = new THREE.Fog(0x23272e, 9, 22);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
+const post = new Post(renderer, scene, camera, 'high');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
 
 // Warehouse-like lighting: cool fill + warm key light
 scene.add(new THREE.HemisphereLight(0xb9c6d8, 0x3a3128, 1.0));
@@ -35,7 +41,7 @@ scene.add(rim);
 
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(40, 40),
-  new THREE.MeshLambertMaterial({ color: 0x4a4640 }),
+  new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.85 }),
 );
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
@@ -125,6 +131,7 @@ canvas.addEventListener('wheel', (e) => {
 
 function resize(): void {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  post.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -146,7 +153,7 @@ function frame(now: number): void {
   );
   camera.lookAt(target);
   for (const s of spinners) if (!s.userData.frozen) s.rotation.y += dt * 0.6;
-  renderer.render(scene, camera);
+  post.render();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
