@@ -1,7 +1,16 @@
 import { RUN_SPEED } from './constants.js';
 import { Btn, SlotKey, type InputCmd } from './protocol.js';
 import { mulberry32, seedOf } from './rng.js';
-import { WEAPONS, type WeaponDef, type WeaponId, type WeaponSlot } from './weapons.js';
+import {
+  GRENADES,
+  GRENADE_IDS,
+  MAX_GRENADES,
+  WEAPONS,
+  type GrenadeId,
+  type WeaponDef,
+  type WeaponId,
+  type WeaponSlot,
+} from './weapons.js';
 
 /** Deterministic per-player weapon logic shared by client prediction and the server. */
 
@@ -31,6 +40,10 @@ export interface WeaponState {
   scoped: boolean;
   burstMode: boolean;
   burstLeft: number;
+  /** Grenades carried, by type. */
+  nades: Record<GrenadeId, number>;
+  /** Selected grenade (slot 4); `mag` mirrors its count. */
+  grenade: Held | null;
 }
 
 export type WeaponEvent =
@@ -40,7 +53,8 @@ export type WeaponEvent =
   | { type: 'reloaded'; weapon: WeaponId }
   | { type: 'switch'; weapon: WeaponId }
   | { type: 'scope'; on: boolean }
-  | { type: 'burst'; on: boolean };
+  | { type: 'burst'; on: boolean }
+  | { type: 'throw'; grenade: GrenadeId; dir: V3; soft: boolean };
 
 export interface MoveContext {
   speed: number;
@@ -73,7 +87,44 @@ export function createWeaponState(
     scoped: false,
     burstMode: false,
     burstLeft: 0,
+    nades: { rumman: 0, barq: 0, dabab: 0, wahm: 0 },
+    grenade: null,
   };
+}
+
+/** Total grenades carried. */
+export function grenadeCount(ws: WeaponState): number {
+  return GRENADE_IDS.reduce((n, g) => n + ws.nades[g], 0);
+}
+
+/** Can one more of this grenade be carried? */
+export function canCarryGrenade(ws: WeaponState, g: GrenadeId): boolean {
+  return ws.nades[g] < GRENADES[g].max && grenadeCount(ws) < MAX_GRENADES;
+}
+
+/** Add a grenade (buying). Returns false if over the limits. */
+export function giveGrenade(ws: WeaponState, g: GrenadeId): boolean {
+  if (!canCarryGrenade(ws, g)) return false;
+  ws.nades[g]++;
+  if (!ws.grenade) ws.grenade = { id: g, mag: ws.nades[g], reserve: 0 };
+  else if (ws.grenade.id === g) ws.grenade.mag = ws.nades[g];
+  return true;
+}
+
+/** Select the next grenade type that is carried (after `from`), or null. */
+function nextGrenade(ws: WeaponState, from: GrenadeId | null): Held | null {
+  const start = from ? GRENADE_IDS.indexOf(from) : -1;
+  for (let i = 1; i <= GRENADE_IDS.length; i++) {
+    const g = GRENADE_IDS[(start + i) % GRENADE_IDS.length];
+    if (ws.nades[g] > 0) return { id: g, mag: ws.nades[g], reserve: 0 };
+  }
+  return null;
+}
+
+/** Best non-grenade slot to fall back to. */
+function fallbackSlot(ws: WeaponState): WeaponSlot {
+  if (ws.last !== 'grenade' && ws[ws.last]) return ws.last;
+  return ws.primary ? 'primary' : ws.secondary ? 'secondary' : 'melee';
 }
 
 export function currentHeld(ws: WeaponState): Held {
@@ -166,7 +217,18 @@ export function stepWeapon(
         ? 'secondary'
         : cmd.slot === SlotKey.Melee
           ? 'melee'
-          : null;
+          : cmd.slot === SlotKey.Grenade
+            ? 'grenade'
+            : null;
+  if (want === 'grenade' && ws.cur === 'grenade' && ws.grenade) {
+    // pressing 4 again cycles grenade types
+    const n = nextGrenade(ws, ws.grenade.id as GrenadeId);
+    if (n && n.id !== ws.grenade.id) {
+      ws.grenade = n;
+      ws.deployUntil = t + 0.3;
+      events?.push({ type: 'switch', weapon: n.id });
+    }
+  }
   if (want && want !== ws.cur && ws[want]) {
     ws.last = ws.cur;
     ws.cur = want;
@@ -205,6 +267,24 @@ export function stepWeapon(
   const hold = (b & Btn.Fire) !== 0;
   const click = (pressed & Btn.Fire) !== 0;
   if (!ready) return;
+
+  // ---- grenades: left click throws, right click lobs softly ----
+  if (d.kind === 'grenade') {
+    const soft = (pressed & Btn.Alt) !== 0 && !click;
+    if (!click && !soft) return;
+    const g = h.id as GrenadeId;
+    if (ws.nades[g] <= 0) return;
+    ws.nades[g]--;
+    events?.push({ type: 'throw', grenade: g, dir: viewDir(cmd.yaw, cmd.pitch + 0.08), soft });
+    ws.nextFire = t + 0.6;
+    ws.grenade = ws.nades[g] > 0 ? { id: g, mag: ws.nades[g], reserve: 0 } : nextGrenade(ws, g);
+    if (!ws.grenade) {
+      ws.cur = fallbackSlot(ws);
+      ws.last = 'melee';
+      ws.deployUntil = t + WEAPONS[currentHeld(ws).id].deployTime;
+    } else ws.deployUntil = t + 0.45;
+    return;
+  }
 
   let shoot = false;
   if (ws.burstLeft > 0) shoot = true;

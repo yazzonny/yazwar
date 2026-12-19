@@ -18,7 +18,9 @@
     "test": "vitest run",
     "test:e2e": "node scripts/smoke-two-tabs.mjs",
     "dev:test": "cross-env YAZWAR_DEBUG=1 npm run dev",
-    "test:combat": "node scripts/combat-test.mjs && node scripts/pvp-test.mjs"
+    "test:combat": "node scripts/combat-test.mjs && node scripts/pvp-test.mjs",
+    "test:sim": "tsx server/src/sim.ts",
+    "test:soak": "tsx server/src/sim.ts --soak"
   },
   "engines": {
     "node": ">=20"

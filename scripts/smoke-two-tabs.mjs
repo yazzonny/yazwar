@@ -15,7 +15,7 @@ const open = async () => {
   return page;
 };
 
-const mapId = process.env.MAP ?? '';
+const mapId = process.env.MAP ?? 'greenhouse';
 const a = await open();
 await a.goto(`${base}/?q=low${mapId ? `&map=${mapId}` : ''}`);
 await a.waitForFunction(() => window.__yazwar?.room, null, { timeout: 15000 });

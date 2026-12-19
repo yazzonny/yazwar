@@ -16,10 +16,15 @@ export type WeaponId =
   | 'dhub'
   | 'nasr'
   | 'heron'
-  | 'hurricane';
+  | 'hurricane'
+  | GrenadeId;
 
-export type WeaponKind = 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'lmg';
-export type WeaponSlot = 'primary' | 'secondary' | 'melee';
+/** Throwables (slot 4). */
+export type GrenadeId = 'rumman' | 'barq' | 'dabab' | 'wahm';
+export const GRENADE_IDS: GrenadeId[] = ['rumman', 'barq', 'dabab', 'wahm'];
+
+export type WeaponKind = 'melee' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'lmg' | 'grenade';
+export type WeaponSlot = 'primary' | 'secondary' | 'melee' | 'grenade';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -458,9 +463,61 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     deployTime: 1.0,
     recoil: pattern(100, 0.6, 1.6, 0.35, 0.9, 14),
   },
+  rumman: grenade('rumman', 'Rumman', 'رمّان', 300, 98),
+  barq: grenade('barq', 'Barq', 'برق', 200, 0),
+  dabab: grenade('dabab', 'Dabab', 'ضباب', 300, 0),
+  wahm: grenade('wahm', 'Wahm', 'وهم', 50, 0),
 };
 
-export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+function grenade(id: GrenadeId, nameEn: string, nameAr: string, price: number, damage: number): WeaponDef {
+  return {
+    ...base,
+    id,
+    nameEn,
+    nameAr,
+    kind: 'grenade',
+    slot: 'grenade',
+    price,
+    damage,
+    rpm: 60,
+    mag: 1,
+    reserve: 0,
+    reloadTime: 0,
+    range: 3.5,
+    moveSpeed: 1,
+    killReward: 300,
+    armorPen: 0.6,
+    penetration: 0,
+    auto: false,
+    spreadBase: 0,
+    spreadMove: 0,
+    spreadAir: 0,
+    spreadPerShot: 0,
+    spreadMax: 0,
+    deployTime: 0.5,
+    recoil: [[0, 0]],
+  };
+}
+
+/** Grenade rules. Fuse in seconds; smoke lasts `duration`. */
+export const GRENADES: Record<GrenadeId, { max: number; fuse: number; radius: number; duration: number }> = {
+  rumman: { max: 1, fuse: 1.8, radius: 3.5, duration: 0 },
+  barq: { max: 2, fuse: 1.6, radius: 30, duration: 0 },
+  dabab: { max: 1, fuse: 2.0, radius: 4.5, duration: 15 },
+  wahm: { max: 1, fuse: 1.5, radius: 0, duration: 12 },
+};
+export const MAX_GRENADES = 4;
+/** Throw speed (m/s): normal (left click) and soft underhand (right click). */
+export const THROW_SPEED = 15;
+export const THROW_SPEED_SOFT = 6.5;
+export const GRENADE_GRAVITY = 16;
+
+/** Guns and the knife (everything except grenades). */
+export const WEAPON_IDS = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => WEAPONS[id].kind !== 'grenade');
+
+export function isGrenadeId(id: string): id is GrenadeId {
+  return (GRENADE_IDS as string[]).includes(id);
+}
 
 export function isWeaponId(id: string): id is WeaponId {
   return id in WEAPONS;

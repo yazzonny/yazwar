@@ -28,6 +28,7 @@ const PROFILES: Record<WeaponKind, ShotProfile> = {
   shotgun: { len: 0.2, cutoff: 3200, f0: 130, f1: 35, thumpLen: 0.18, gain: 1.0, tail: 0.6 },
   sniper: { len: 0.22, cutoff: 7000, f0: 140, f1: 30, thumpLen: 0.2, gain: 1.1, tail: 1.1 },
   melee: { len: 0.05, cutoff: 3000, f0: 300, f1: 200, thumpLen: 0.02, gain: 0.2, tail: 0 },
+  grenade: { len: 0.04, cutoff: 2500, f0: 250, f1: 180, thumpLen: 0.02, gain: 0.15, tail: 0 },
 };
 
 export class Sound {
@@ -262,6 +263,88 @@ export class Sound {
     const t = (this.ctx as AudioContext).currentTime;
     this.tone(this.master, t, 160, 60, 0.18, 0.5);
     this.noiseBurst(this.master, t, 0.08, 0.3, 'lowpass', 900);
+  }
+
+  /** Grenade / Core explosion: deep boom, crack and a long rumble. */
+  explosion(pos: THREE.Vector3, muffled: boolean, big: boolean): void {
+    if (!this.ready) return;
+    const t = (this.ctx as AudioContext).currentTime;
+    const out = this.out(pos, muffled, big ? 18 : 8);
+    const k = big ? 1.4 : 1;
+    this.noiseBurst(out, t, 0.25 * k, 1.1, 'lowpass', 900);
+    this.noiseBurst(out, t, 0.08, 0.7, 'highpass', 1800);
+    this.tone(out, t, 90, 28, 0.6 * k, 1.0, 'sine');
+    this.noiseBurst(out, t + 0.05, 1.4 * k, 0.25, 'lowpass', 300);
+  }
+
+  flashbang(pos: THREE.Vector3, muffled: boolean): void {
+    if (!this.ready) return;
+    const t = (this.ctx as AudioContext).currentTime;
+    const out = this.out(pos, muffled, 8);
+    this.noiseBurst(out, t, 0.12, 1.0, 'highpass', 1200);
+    this.tone(out, t, 160, 60, 0.2, 0.6, 'square');
+  }
+
+  smokePop(pos: THREE.Vector3): void {
+    if (!this.ready) return;
+    const t = (this.ctx as AudioContext).currentTime;
+    const out = this.out(pos, false, 4);
+    this.tone(out, t, 300, 120, 0.08, 0.3);
+    this.noiseBurst(out, t + 0.05, 2.2, 0.18, 'bandpass', 2500, 0.6); // long hiss
+  }
+
+  /** Core beep (higher and sharper near the end). */
+  beep(pos: THREE.Vector3, urgent: boolean): void {
+    if (!this.ready) return;
+    const t = (this.ctx as AudioContext).currentTime;
+    this.tone(this.out(pos, false, 5), t, urgent ? 1900 : 1500, urgent ? 1900 : 1500, 0.09, 0.35, 'square');
+  }
+
+  /** High ring after being flashed. */
+  tinnitus(seconds: number): void {
+    if (!this.ready) return;
+    const t = (this.ctx as AudioContext).currentTime;
+    this.tone(this.master, t, 3400, 3300, seconds, 0.12, 'sine');
+  }
+
+  /** Short rising (win) or falling (loss) jingle at round end. */
+  roundEnd(win: boolean): void {
+    if (!this.ready) return;
+    const t = (this.ctx as AudioContext).currentTime;
+    const notes = win ? [523, 659, 784] : [523, 440, 349];
+    notes.forEach((f, i) => this.tone(this.master, t + i * 0.13, f, f, 0.22, 0.22, 'triangle'));
+  }
+
+  planted(): void {
+    if (!this.ready) return;
+    const t = (this.ctx as AudioContext).currentTime;
+    this.tone(this.master, t, 880, 880, 0.12, 0.25, 'square');
+    this.tone(this.master, t + 0.18, 660, 660, 0.25, 0.25, 'square');
+  }
+
+  /** Audio context and a looping-noise source for the ambience engine (null until unlocked). */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
+  noiseSource(): AudioBufferSourceNode | null {
+    if (!this.ctx) return null;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    return src;
+  }
+
+  /** UI click (menus, buying). */
+  click(): void {
+    if (!this.ready) return;
+    const t = (this.ctx as AudioContext).currentTime;
+    this.tone(this.master, t, 900, 700, 0.05, 0.15, 'triangle');
+  }
+
+  setVolume(master: number): void {
+    this.volume = master;
+    if (this.ctx) this.master.gain.value = master;
   }
 
   impact(pos: THREE.Vector3, muffled: boolean): void {

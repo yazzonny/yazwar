@@ -5,5 +5,5 @@ if (params.has('mapview')) {
 } else if (params.has('showcase')) {
   void import('./showcase');
 } else {
-  void import('./game');
+  void import('./app');
 }

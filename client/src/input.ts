@@ -1,14 +1,21 @@
 import { Btn, SlotKey } from '@yazwar/shared';
+import { settings, type Action } from './ui/settings';
 
-/** Keyboard + pointer-lock mouse input. Produces the button mask, view angles and weapon-slot requests. */
+/**
+ * Keyboard + pointer-lock mouse input. Produces the button mask, view angles and weapon-slot requests.
+ * Keys follow the player's bindings (Settings); arrow keys always work for movement too.
+ */
 export class Input {
   yaw = 0;
   pitch = 0;
-  sensitivity = 0.0022;
+  /** Base radians per pixel at sensitivity 1. */
+  readonly baseSens = 0.0022;
   /** Multiplier while scoped. */
   sensScale = 1;
   private keys = new Set<string>();
   locked = false;
+  /** While typing in chat nothing reaches the game. */
+  typing = false;
   /** Mouse movement since last read (for weapon sway). */
   mouseDX = 0;
   mouseDY = 0;
@@ -16,31 +23,50 @@ export class Input {
   private slotReq: number | 'last' | 'next' | 'prev' = 0;
   /** Called on every key press, used to start audio on first interaction. */
   onGesture: (() => void) | null = null;
+  /** One-shot UI actions (buy menu, chat…). */
+  onAction: ((a: Action, down: boolean) => void) | null = null;
+  /** Mouse click while the game ignores it (e.g. spectator switching). */
+  onClick: ((button: number) => void) | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
-      if (!this.locked) return;
+      this.onGesture?.();
+      if (!this.locked || this.typing) return;
+      if (e.repeat) {
+        e.preventDefault();
+        return;
+      }
       this.keys.add(e.code);
       if (e.code === 'Digit1') this.slotReq = SlotKey.Primary;
       if (e.code === 'Digit2') this.slotReq = SlotKey.Secondary;
       if (e.code === 'Digit3') this.slotReq = SlotKey.Melee;
-      if (e.code === 'KeyQ') this.slotReq = 'last';
+      if (e.code === 'Digit4') this.slotReq = SlotKey.Grenade;
+      const a = this.actionOf(e.code);
+      if (a === 'last') this.slotReq = 'last';
+      if (a) this.onAction?.(a, true);
       // Stop browser shortcuts (Ctrl+W etc. can't be fully blocked, but most can).
       if (e.code !== 'Escape' && e.code !== 'F11' && e.code !== 'F12') e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+      const a = this.actionOf(e.code);
+      if (a && this.locked) this.onAction?.(a, false);
+    });
     window.addEventListener('blur', () => this.keys.clear());
     window.addEventListener('mousedown', (e) => {
       this.onGesture?.();
-      if (!this.locked) return;
+      if (!this.locked || this.typing) return;
       this.keys.add(`Mouse${e.button}`);
+      this.onClick?.(e.button);
     });
     window.addEventListener('mouseup', (e) => this.keys.delete(`Mouse${e.button}`));
-    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('contextmenu', (e) => {
+      if (this.locked) e.preventDefault();
+    });
     window.addEventListener(
       'wheel',
       (e) => {
-        if (!this.locked) return;
+        if (!this.locked || this.typing) return;
         this.slotReq = e.deltaY > 0 ? 'next' : 'prev';
       },
       { passive: true },
@@ -51,7 +77,7 @@ export class Input {
     });
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
-      const s = this.sensitivity * this.sensScale;
+      const s = this.baseSens * settings().sens * this.sensScale;
       this.mouseDX += e.movementX;
       this.mouseDY += e.movementY;
       this.yaw -= e.movementX * s;
@@ -62,6 +88,16 @@ export class Input {
     });
   }
 
+  private actionOf(code: string): Action | null {
+    const k = settings().keys;
+    for (const a of Object.keys(k) as Action[]) if (k[a] === code) return a;
+    return null;
+  }
+
+  private held(a: Action): boolean {
+    return this.keys.has(settings().keys[a]);
+  }
+
   /** Test hook: simulate a held key without pointer lock (used by automated browser tests). */
   testHold(code: string, down: boolean): void {
     this.locked = true;
@@ -70,7 +106,14 @@ export class Input {
       if (code === 'Digit1') this.slotReq = SlotKey.Primary;
       if (code === 'Digit2') this.slotReq = SlotKey.Secondary;
       if (code === 'Digit3') this.slotReq = SlotKey.Melee;
-    } else this.keys.delete(code);
+      if (code === 'Digit4') this.slotReq = SlotKey.Grenade;
+      const a = this.actionOf(code);
+      if (a) this.onAction?.(a, true);
+    } else {
+      this.keys.delete(code);
+      const a = this.actionOf(code);
+      if (a) this.onAction?.(a, false);
+    }
   }
 
   requestLock(): void {
@@ -83,17 +126,18 @@ export class Input {
     const r = this.slotReq;
     this.slotReq = 0;
     if (r === 0) return 0;
-    if (r === 'last') return last;
+    if (r === 'last') return has(last) ? last : 0;
     if (r === 'next' || r === 'prev') {
-      const step = r === 'next' ? 1 : 2;
+      const n = 4;
+      const step = r === 'next' ? 1 : n - 1;
       let s = current;
-      for (let i = 0; i < 3; i++) {
-        s = ((s - 1 + step) % 3) + 1;
+      for (let i = 0; i < n; i++) {
+        s = ((s - 1 + step) % n) + 1;
         if (has(s)) return s;
       }
       return 0;
     }
-    return r;
+    return has(r) ? r : 0;
   }
 
   takeMouse(): [number, number] {
@@ -103,19 +147,21 @@ export class Input {
   }
 
   buttons(): number {
-    if (!this.locked) return 0;
+    if (!this.locked || this.typing) return 0;
     const k = this.keys;
     let b = 0;
-    if (k.has('KeyW') || k.has('ArrowUp')) b |= Btn.Forward;
-    if (k.has('KeyS') || k.has('ArrowDown')) b |= Btn.Back;
-    if (k.has('KeyA') || k.has('ArrowLeft')) b |= Btn.Left;
-    if (k.has('KeyD') || k.has('ArrowRight')) b |= Btn.Right;
-    if (k.has('Space')) b |= Btn.Jump;
-    if (k.has('ControlLeft') || k.has('ControlRight') || k.has('KeyC')) b |= Btn.Crouch;
-    if (k.has('ShiftLeft') || k.has('ShiftRight')) b |= Btn.Walk;
+    if (this.held('forward') || k.has('ArrowUp')) b |= Btn.Forward;
+    if (this.held('back') || k.has('ArrowDown')) b |= Btn.Back;
+    if (this.held('left') || k.has('ArrowLeft')) b |= Btn.Left;
+    if (this.held('right') || k.has('ArrowRight')) b |= Btn.Right;
+    if (this.held('jump')) b |= Btn.Jump;
+    if (this.held('crouch') || k.has('ControlRight') || k.has('KeyC')) b |= Btn.Crouch;
+    if (this.held('walk') || k.has('ShiftRight')) b |= Btn.Walk;
+    if (this.held('reload')) b |= Btn.Reload;
+    if (this.held('use')) b |= Btn.Use;
+    if (this.held('drop')) b |= Btn.Drop;
     if (k.has('Mouse0')) b |= Btn.Fire;
     if (k.has('Mouse2')) b |= Btn.Alt;
-    if (k.has('KeyR')) b |= Btn.Reload;
     return b;
   }
 }

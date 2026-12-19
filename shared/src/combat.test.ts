@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createWeaponState, currentHeld, stepWeapon, type WeaponEvent } from './combat.js';
+import {
+  createWeaponState,
+  currentHeld,
+  giveGrenade,
+  grenadeCount,
+  stepWeapon,
+  type WeaponEvent,
+} from './combat.js';
 import { INPUT_DT } from './constants.js';
 import { computeDamage, isBackstab } from './damage.js';
 import { traceBullet, type HitTarget } from './hitscan.js';
@@ -112,5 +119,28 @@ describe('damage', () => {
     expect(isBackstab(0, 0.2)).toBe(true);
     expect(isBackstab(0, Math.PI)).toBe(false);
     expect(computeDamage(WEAPONS.khanjar, 'chest', 1, 0, false, 1, true).health).toBe(90);
+  });
+});
+
+describe('grenades in hand', () => {
+  it('slot 4 selects grenades, a click throws one, then it falls back to a gun', () => {
+    const ws = createWeaponState(null);
+    giveGrenade(ws, 'rumman');
+    giveGrenade(ws, 'barq');
+    const ev: WeaponEvent[] = [];
+    stepWeapon(ws, cmd(1, 0, SlotKey.Grenade), INPUT_DT, still, ev);
+    expect(ws.cur).toBe('grenade');
+    expect(currentHeld(ws).id).toBe('rumman');
+    stepWeapon(ws, cmd(2, 0, SlotKey.Grenade), INPUT_DT, still, ev); // cycle
+    expect(currentHeld(ws).id).toBe('barq');
+    for (let i = 3; i < 60; i++) stepWeapon(ws, cmd(i, 0), INPUT_DT, still, ev);
+    stepWeapon(ws, cmd(60, Btn.Fire), INPUT_DT, still, ev);
+    expect(ev.some((e) => e.type === 'throw' && e.grenade === 'barq')).toBe(true);
+    expect(ws.nades.barq).toBe(0);
+    expect(currentHeld(ws).id).toBe('rumman');
+    for (let i = 61; i < 120; i++) stepWeapon(ws, cmd(i, 0), INPUT_DT, still, ev);
+    stepWeapon(ws, cmd(120, Btn.Fire), INPUT_DT, still, ev);
+    expect(grenadeCount(ws)).toBe(0);
+    expect(ws.cur).toBe('secondary');
   });
 });

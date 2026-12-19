@@ -27,6 +27,13 @@ export function modelFor(id: WeaponId): WeaponModelId {
     case 'nasr':
     case 'heron':
       return 'nasr';
+    case 'rumman':
+      return 'rumman';
+    case 'barq':
+    case 'wahm':
+      return 'barq';
+    case 'dabab':
+      return 'dabab';
     default:
       return 'raad';
   }

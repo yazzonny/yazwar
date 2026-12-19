@@ -31,7 +31,9 @@ await b.waitForFunction(() => window.__yazwar?.team, null, { timeout: 20000 });
 const [ta, tb] = [await a.evaluate(() => window.__yazwar.team), await b.evaluate(() => window.__yazwar.team)];
 console.log('A', ta, 'B', tb, 'room', room);
 if (ta === tb) await fail('players should be on opposite teams');
-await a.waitForFunction(() => window.__yazwar.dummies().length === 1, null, { timeout: 8000 }).catch(() => fail('dummies not removed'));
+await a
+  .waitForFunction(() => window.__yazwar.dummies().length === 1, null, { timeout: 8000 })
+  .catch(() => fail('dummies not removed'));
 for (const p of [a, b]) await p.evaluate(() => document.getElementById('overlay').classList.add('hidden'));
 await hold(a, 'KeyZ', true);
 await hold(b, 'KeyZ', true);
@@ -43,7 +45,9 @@ await a.waitForTimeout(800);
 const bId = await b.evaluate(() => window.__yazwar.id);
 const aim = setInterval(() => void a.evaluate((id) => window.__yazwar.aimAt(id), bId).catch(() => {}), 30);
 await hold(a, 'Mouse0', true);
-await b.waitForFunction(() => !window.__yazwar.combat().alive, null, { timeout: 15000 }).catch(() => fail('B did not die'));
+await b
+  .waitForFunction(() => !window.__yazwar.combat().alive, null, { timeout: 15000 })
+  .catch(() => fail('B did not die'));
 await hold(a, 'Mouse0', false);
 clearInterval(aim);
 const deathShown = await b.evaluate(() => document.getElementById('death').classList.contains('on'));
@@ -54,7 +58,11 @@ if (shotPrefix) await b.screenshot({ path: `${shotPrefix}-dead.png` });
 if (!deathShown || !feedA || !feedB) await fail('death screen / kill feed missing');
 const statsA = await a.evaluate(() => window.__yazwar.combat());
 if (statsA.kills !== 1) await fail('A should have 1 kill');
-await b.waitForFunction(() => window.__yazwar.combat().alive && window.__yazwar.combat().hp === 100, null, { timeout: 6000 }).catch(() => fail('B did not respawn'));
+await b
+  .waitForFunction(() => window.__yazwar.combat().alive && window.__yazwar.combat().hp === 100, null, {
+    timeout: 6000,
+  })
+  .catch(() => fail('B did not respawn'));
 console.log('B respawned with 100 hp');
 if (errors.length) await fail('console errors: ' + errors.join(' | '));
 console.log('PASS');

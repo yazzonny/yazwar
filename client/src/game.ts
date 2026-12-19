@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import {
+  ATTACKERS,
   Btn,
+  DEFENDERS,
+  DEFUSE_RANGE,
   EYE_HEIGHT,
+  FROZEN_BUTTONS,
   INPUT_DT,
   PLAYER_CROUCH_HEIGHT,
   PLAYER_HEIGHT,
@@ -19,34 +23,53 @@ import {
   stepWeapon,
   traceBullet,
   weaponSpeedMul,
+  type ClientMsg,
   type CollisionWorld,
+  type GameInfo,
   type GameMap,
   type HitTarget,
   type InputCmd,
+  type LobbyMsg,
+  type MapZone,
   type P3,
   type Team,
   type WeaponEvent,
+  type WeaponSlot,
   type WeaponState,
 } from '@yazwar/shared';
+import { Ambience } from './ambience';
 import { Sound } from './audio';
 import { Effects } from './effects';
 import { Hud } from './hud';
 import { Input } from './input';
-import { buildMapView, type Quality } from './map/render';
+import { buildMapView, type MapView, type Quality } from './map/render';
 import { modelFor } from './models/weapons';
 import { Net } from './net';
 import { RemotePlayers, TEAM_COLORS, type RemotePlayer } from './players';
-import { ViewModel } from './viewmodel';
 import { Post } from './post';
+import { BuyMenu } from './ui/buy';
+import { Chat } from './ui/chat';
+import { getLang, t } from './ui/i18n';
+import { LobbyPanel } from './ui/lobby';
+import type { JoinOptions } from './ui/menu';
+import { RoundHud } from './ui/round';
+import { Scoreboard } from './ui/scoreboard';
+import { onSettings, settings, type Settings } from './ui/settings';
+import { ViewModel } from './viewmodel';
+import { WorldFx } from './worldfx';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const overlay = document.getElementById('overlay') as HTMLDivElement;
+const panel = overlay.querySelector('.panel') as HTMLDivElement;
 const statusEl = document.getElementById('status') as HTMLParagraphElement;
 const roomEl = document.getElementById('room-code') as HTMLSpanElement;
 const countEl = document.getElementById('player-count') as HTMLSpanElement;
 const pingEl = document.getElementById('ping') as HTMLSpanElement;
 const copyBtn = document.getElementById('copy-link') as HTMLButtonElement;
 const teamEl = document.getElementById('team') as HTMLSpanElement;
+const locationEl = document.getElementById('location') as HTMLDivElement;
+const mapNameEl = document.getElementById('map-name') as HTMLSpanElement;
+const crosshairEl = document.getElementById('crosshair') as HTMLDivElement;
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -55,13 +78,12 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 1500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-const quality = (new URLSearchParams(location.search).get('q') as Quality) || 'medium';
+const quality = (new URLSearchParams(location.search).get('q') as Quality) || settings().quality;
 const post = new Post(renderer, scene, camera, quality);
 let map: GameMap | null = null;
+let mapView: MapView | null = null;
 let world: CollisionWorld | undefined;
 let yawInitialised = false;
-const locationEl = document.getElementById('location') as HTMLDivElement;
-const mapNameEl = document.getElementById('map-name') as HTMLSpanElement;
 let baseFov = 60;
 
 function resize(): void {
@@ -69,8 +91,9 @@ function resize(): void {
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
   post.setSize(w, h);
-  // 90° horizontal FOV -> vertical FOV for Three.js
-  baseFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(90) / 2) / (w / h)));
+  // horizontal FOV from settings -> vertical FOV for Three.js
+  const hfov = THREE.MathUtils.degToRad(settings().fov);
+  baseFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / (w / h)));
   camera.fov = baseFov;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -81,10 +104,20 @@ window.addEventListener('resize', resize);
 // ---------- Game state ----------
 const input = new Input(canvas);
 const net = new Net();
+const send = (m: ClientMsg) => net.send(m);
 const remotes = new RemotePlayers(scene);
 const sound = new Sound();
 const effects = new Effects(scene);
 const hud = new Hud();
+const fx = new WorldFx(scene, sound, effects);
+const ambience = new Ambience(sound);
+const roundHud = new RoundHud();
+const scoreboard = new Scoreboard();
+const buyMenu = new BuyMenu((m) => {
+  sound.click();
+  send(m);
+});
+const chat = new Chat(send, (on) => (input.typing = on));
 let vm: ViewModel | null = null;
 const self = createMoveState();
 let selfId = '';
@@ -98,32 +131,106 @@ let ws: WeaponState | null = null;
 let alive = true;
 let hp = 100;
 let armor = 0;
+let money: number | null = null;
+let frozen = false;
+let canBuy = false;
+let hasCore = false;
+let kit = false;
 let respawnIn = 0;
 let killedBy = '';
 let deathT = 0;
 let stepAcc = 0;
 let wasGround = true;
 let lastVy = 0;
+let lobby: LobbyMsg | null = null;
+let game: GameInfo | null = null;
+let spectate: string | null = null;
+let joinOpts: JoinOptions | null = null;
+let reconnecting = false;
 let lastServerSelf = { x: 0, y: 0, z: 0, ack: 0, pending: 0 };
 const names = new Map<string, { name: string; team: Team }>();
 const stats = { shots: 0, hits: 0, kills: 0, deaths: 0, headshots: 0 };
-resize();
 
-overlay.addEventListener('click', () => {
-  sound.unlock();
-  input.requestLock();
+const lobbyPanel = new LobbyPanel(
+  send,
+  () => lockPointer(),
+  () => roomCode,
+);
+panel.appendChild(lobbyPanel.root);
+
+resize();
+applySettings(settings());
+onSettings((s) => {
+  applySettings(s);
+  resize();
 });
+
+function applySettings(s: Settings): void {
+  sound.setVolume(s.volume * s.sfx);
+  ambience.setVolume(s.ambient);
+  crosshairEl.style.setProperty('--cc', s.crossColor);
+  crosshairEl.style.setProperty('--cs', String(s.crossSize));
+}
+
+function lockPointer(): void {
+  sound.unlock();
+  if (!selfId) return;
+  input.requestLock();
+}
+
+overlay.addEventListener('click', () => lockPointer());
 input.onGesture = () => sound.unlock();
+let uiOpen = false; // buy menu: pointer unlocked on purpose
 document.addEventListener('pointerlockchange', () => {
-  overlay.classList.toggle('hidden', document.pointerLockElement === canvas);
+  const locked = document.pointerLockElement === canvas;
+  overlay.classList.toggle('hidden', locked || uiOpen);
+  if (locked && buyMenu.open) closeBuy(false);
+  if (!locked && !uiOpen) renderLobby();
 });
 copyBtn.addEventListener('click', () => {
-  const link = `${location.origin}/?room=${roomCode}`;
-  void navigator.clipboard?.writeText(link).then(() => {
-    copyBtn.textContent = 'تم النسخ ✓';
-    setTimeout(() => (copyBtn.textContent = 'نسخ الرابط'), 1500);
+  void navigator.clipboard?.writeText(`${location.origin}/?room=${roomCode}`).then(() => {
+    copyBtn.textContent = t('copied');
+    setTimeout(() => (copyBtn.textContent = t('copy_link')), 1500);
   });
 });
+
+function buyState() {
+  return { money: money ?? 0, team: selfTeam ?? 'saqr', ws, armor, helmet: false, kit, canBuy };
+}
+
+function openBuy(): void {
+  if (!game || !alive) return;
+  uiOpen = true;
+  buyMenu.toggle(true, buyState());
+  document.exitPointerLock();
+}
+function closeBuy(relock = true): void {
+  uiOpen = false;
+  buyMenu.toggle(false, buyState());
+  if (relock) lockPointer();
+}
+// while the buy menu is open the pointer is free, so listen to the keyboard here
+window.addEventListener('keydown', (e) => {
+  if (!buyMenu.open) return;
+  if (e.code === settings().keys.buy || e.code === 'Escape') {
+    e.preventDefault();
+    closeBuy(e.code !== 'Escape');
+  }
+});
+
+input.onAction = (a, down) => {
+  if (a === 'score') scoreboard.show(down, game?.score, selfId);
+  if (!down) return;
+  if (a === 'buy') {
+    if (buyMenu.open) closeBuy();
+    else openBuy();
+  }
+  if (a === 'chat') chat.start(false);
+  if (a === 'chat_all') chat.start(true);
+};
+input.onClick = () => {
+  if (!alive && game) cycleSpectate();
+};
 
 function moveCtx() {
   return { speed: Math.hypot(self.vx, self.vz), onGround: self.onGround, crouch: self.crouch };
@@ -131,14 +238,39 @@ function moveCtx() {
 
 /** Simulate one input locally: movement then weapon, exactly like the server. */
 function simulate(cmd: InputCmd, events: WeaponEvent[] | null): void {
+  const pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
+  let c = pitch === cmd.pitch ? cmd : { ...cmd, pitch };
+  if (frozen) c = { ...c, buttons: c.buttons & FROZEN_BUTTONS };
   if (!ws) {
-    stepMovement(self, cmd, INPUT_DT, world);
+    stepMovement(self, c, INPUT_DT, world);
     return;
   }
-  const pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
-  const c = pitch === cmd.pitch ? cmd : { ...cmd, pitch };
   stepMovement(self, c, INPUT_DT, world, weaponSpeedMul(ws));
   stepWeapon(ws, c, INPUT_DT, moveCtx(), events);
+}
+
+function loadMap(id: string): void {
+  if (map && map.id === id) return;
+  mapView?.dispose();
+  map = getMap(id);
+  mapView = buildMapView(scene, map, renderer, quality);
+  world = buildCollisionWorld(map);
+  mapNameEl.textContent =
+    getLang() === 'ar' ? `${map.nameAr} · ${map.nameEn}` : `${map.nameEn} · ${map.nameAr}`;
+  post.setBloom(map.theme.sky === 'day' ? 0.22 : 0.45);
+  ambience.setMap(map.id);
+  fx.reset();
+}
+
+function renderLobby(): void {
+  const info = game
+    ? `${t('round')} ${game.round} · ${t('saqr')} ${game.score.saqr} — ${game.score.aqrab} ${t('aqrab')}`
+    : '';
+  lobbyPanel.render(lobby, selfId, info);
+}
+
+function setStatus(text: string): void {
+  statusEl.textContent = text;
 }
 
 net.on((msg) => {
@@ -146,27 +278,34 @@ net.on((msg) => {
     case 'welcome': {
       selfId = msg.id;
       roomCode = msg.room;
+      reconnecting = false;
       roomEl.textContent = roomCode;
-      if (!map || map.id !== msg.map) {
-        map = getMap(msg.map);
-        buildMapView(scene, map, renderer, quality);
-        world = buildCollisionWorld(map);
-        mapNameEl.textContent = `${map.nameAr} · ${map.nameEn}`;
-      }
+      loadMap(msg.map);
       sessionStorage.setItem(`yazwar.token.${roomCode}`, msg.token);
       history.replaceState(null, '', `?room=${roomCode}`);
-      statusEl.textContent = `متصل · الغرفة ${roomCode}`;
+      setStatus(`${t('connected')} · ${roomCode}`);
+      break;
+    }
+    case 'lobby': {
+      lobby = msg;
+      loadMap(msg.map);
+      if (msg.phase === 'lobby') game = null;
+      if (!overlay.classList.contains('hidden')) renderLobby();
       break;
     }
     case 'snap': {
       remotes.ingest(msg.players, msg.time, selfId);
       countEl.textContent = String(msg.players.filter((p) => !p.bot).length);
       for (const p of msg.players) names.set(p.id, { name: p.name, team: p.team });
+      game = msg.game ?? null;
+      fx.ingest(msg);
+      if (game) fx.setCore(game.core.pos, game.core.status, game.core.timer);
+      else fx.setCore(undefined, 'none', undefined);
       const me = msg.players.find((p) => p.id === selfId);
       if (me) {
         if (selfTeam !== me.team) {
           selfTeam = me.team;
-          teamEl.textContent = me.team === 'saqr' ? 'الصقور · Saqr' : 'العقارب · Aqrab';
+          teamEl.textContent = `${t(me.team)} · ${me.team === ATTACKERS ? t('attackers') : t('defenders')}`;
           teamEl.style.color = TEAM_COLORS[me.team];
           vm = new ViewModel(me.team);
           vm.resize(camera.aspect);
@@ -180,8 +319,20 @@ net.on((msg) => {
           hp = you.hp;
           armor = you.armor;
           respawnIn = you.respawn;
-          if (!alive && wasAlive) deathT = 0;
-          if (alive && !wasAlive) killedBy = '';
+          money = game ? you.money : null;
+          frozen = you.frozen;
+          canBuy = you.canBuy;
+          hasCore = you.hasCore;
+          kit = you.kit;
+          if (!alive && wasAlive) {
+            deathT = 0;
+            spectate = null;
+          }
+          if (alive && !wasAlive) {
+            killedBy = '';
+            spectate = null;
+          }
+          if (buyMenu.open) buyMenu.render(buyState());
         }
         // Server reconciliation: adopt authoritative state, then replay unacknowledged inputs.
         lastServerSelf = { x: me.x, y: me.y, z: me.z, ack: me.ack, pending: 0 };
@@ -197,8 +348,10 @@ net.on((msg) => {
         pending = pending.filter((c) => c.seq > me.ack);
         if (alive) for (const c of pending) simulate(c, null);
         if (ws && vm) vm.setWeapon(modelFor(currentHeld(ws).id));
-        if (!yawInitialised) {
+        if (!yawInitialised || (frozen && game?.phase === 'buy' && game.time > 14.8)) {
+          // face the right way at the start (and at every round start)
           input.yaw = me.yaw;
+          if (!yawInitialised) input.pitch = 0;
           yawInitialised = true;
         }
       }
@@ -227,40 +380,183 @@ net.on((msg) => {
       const srcYaw = Math.atan2(-dx, -dz);
       hud.damage(msg.dmg, -(srcYaw - input.yaw));
       sound.hurt();
+      fx.shake = Math.max(fx.shake, Math.min(0.35, msg.dmg / 120));
       break;
     }
     case 'kill': {
       const k = names.get(msg.killer);
       const v = names.get(msg.victim);
       hud.kill(k, v, msg.weapon, msg.head, msg.wall, msg.killer === selfId || msg.victim === selfId);
-      if (msg.victim === selfId)
-        killedBy = `${k?.name ?? '?'} · ${WEAPONS[msg.weapon].nameAr}${msg.head ? ' · رأس' : ''}`;
-      break;
-    }
-    case 'error':
-      statusEl.textContent =
-        (
-          {
-            room_not_found: 'الغرفة غير موجودة — سيتم إنشاء غرفة جديدة…',
-            room_full: 'الغرفة ممتلئة (12 لاعب)',
-            bad_password: 'كلمة السر غير صحيحة',
-            kicked: 'تم طردك من الغرفة',
-            team_full: 'الفريق ممتلئ',
-          } as Record<string, string>
-        )[msg.message] ?? msg.message;
-      if (msg.message === 'room_not_found') {
-        setTimeout(() => net.send({ t: 'join', name: playerName(), color: playerColor(), room: '' }), 1200);
+      if (msg.victim === selfId) {
+        const d = (WEAPONS as Record<string, { nameAr: string; nameEn: string }>)[msg.weapon];
+        const wn = d ? (getLang() === 'ar' ? d.nameAr : d.nameEn) : getLang() === 'ar' ? 'الشحنة' : 'Core';
+        killedBy = `${k?.name ?? '?'} · ${wn}${msg.head ? (getLang() === 'ar' ? ' · رأس' : ' · HS') : ''}`;
       }
       break;
+    }
+    case 'round': {
+      const sub = `${t(`reason_${msg.reason}`)}${msg.mvp ? ` · ${t('mvp')}: ${names.get(msg.mvp)?.name ?? ''}` : ''}`;
+      roundHud.showBanner(t(`win_${msg.winner}`), sub, TEAM_COLORS[msg.winner], 4500);
+      sound.roundEnd(msg.winner === selfTeam);
+      break;
+    }
+    case 'matchEnd': {
+      const title =
+        msg.winner === 'draw'
+          ? t('match_draw')
+          : t(msg.winner === 'saqr' ? 'match_winner_saqr' : 'match_winner_aqrab');
+      const color = msg.winner === 'draw' ? '#fff' : TEAM_COLORS[msg.winner];
+      roundHud.showBanner(
+        title,
+        `${msg.score.saqr} — ${msg.score.aqrab}${msg.mvp ? ` · ${t('mvp')}: ${names.get(msg.mvp)?.name ?? ''}` : ''}<br>${t('back_to_lobby')}`,
+        color,
+        11000,
+      );
+      scoreboard.show(true, msg.score, selfId);
+      setTimeout(() => scoreboard.show(false), 11000);
+      break;
+    }
+    case 'core': {
+      const pos = msg.pos ? new THREE.Vector3(...msg.pos) : null;
+      if (msg.event === 'planted') {
+        roundHud.showBanner(t('core_planted'), msg.site ? `${msg.site}` : '', '#ff5a3c', 2500);
+        sound.planted();
+      } else if (msg.event === 'defused') {
+        roundHud.showBanner(t('core_defused'), '', TEAM_COLORS[DEFENDERS], 2500);
+      } else if (msg.event === 'exploded' && pos) {
+        fx.coreBlast(pos, camera.position);
+      } else if (msg.event === 'drop' && selfTeam === ATTACKERS) {
+        chat.notice(t('core_dropped'));
+      }
+      break;
+    }
+    case 'nade':
+      fx.detonate(
+        msg.g,
+        new THREE.Vector3(...msg.pos),
+        camera.position,
+        blocked(camera.position, new THREE.Vector3(...msg.pos)),
+      );
+      break;
+    case 'flash':
+      fx.blind(msg.dur);
+      break;
+    case 'board':
+      scoreboard.update(msg.rows);
+      if (scoreboard.visible) scoreboard.show(true, game?.score, selfId);
+      break;
+    case 'chat':
+      chat.message(msg);
+      sound.click();
+      break;
+    case 'notice': {
+      const a = msg.args ?? [];
+      if (msg.key === 'bought') {
+        sound.click();
+        break;
+      }
+      if (msg.key === 'halftime') roundHud.showBanner(t('halftime'), '', '#fff', 3000);
+      if (msg.key === 'match_started') roundHud.showBanner(t('match_started'), '', '#fff', 2500);
+      const text = ['joined', 'left', 'reconnected', 'disconnected', 'kicked'].includes(msg.key)
+        ? `${a[0] ?? ''} ${t(msg.key === 'disconnected' ? 'offline' : msg.key)}`
+        : msg.key === 'new_host'
+          ? `${t('new_host')}: ${a[0] ?? ''}`
+          : msg.key === 'round_start'
+            ? `${t('round')} ${a[0] ?? ''}`
+            : t(msg.key);
+      chat.notice(text);
+      break;
+    }
+    case 'error': {
+      const key = msg.message;
+      setStatus(t(key));
+      if (key === 'team_full') {
+        chat.notice(t(key));
+        break;
+      }
+      if (key === 'room_not_found' || key === 'bad_password' || key === 'room_full' || key === 'kicked') {
+        // back to the menu with the error shown
+        sessionStorage.removeItem(`yazwar.token.${joinOpts?.room ?? ''}`);
+        void backToMenu(key);
+      }
+      break;
+    }
     case 'pong':
       break;
   }
 });
+
 net.onClose = () => {
-  statusEl.textContent = 'انقطع الاتصال بالسيرفر — حدّث الصفحة';
+  if (!selfId) return;
+  setStatus(t('disconnected'));
   overlay.classList.remove('hidden');
   document.exitPointerLock();
+  if (reconnecting) return;
+  reconnecting = true;
+  // retry with our token for up to 30 s (same slot)
+  let tries = 0;
+  const retry = () => {
+    tries++;
+    net
+      .connect()
+      .then(() => sendJoin({ room: roomCode }))
+      .catch(() => {
+        if (tries < 15) setTimeout(retry, 2000);
+        else setStatus(t('server_down'));
+      });
+  };
+  setTimeout(retry, 1000);
 };
+
+async function backToMenu(err: string): Promise<void> {
+  const { showMenu } = await import('./ui/menu');
+  const opts = await showMenu({
+    room: joinOpts?.room ?? '',
+    password: err === 'bad_password' ? '' : undefined,
+  });
+  void err;
+  sendJoin(opts);
+}
+
+function sendJoin(o: JoinOptions): void {
+  joinOpts = o;
+  const s = settings();
+  const room = o.room.toUpperCase();
+  net.send({
+    t: 'join',
+    name: s.name,
+    color: s.color,
+    room,
+    map: o.map,
+    password: o.password,
+    practice: o.practice,
+    token: room ? (sessionStorage.getItem(`yazwar.token.${room}`) ?? undefined) : undefined,
+  });
+}
+
+/** Entry point (called by the menu). */
+export function startGame(o: JoinOptions): void {
+  setStatus(t('connecting'));
+  overlay.classList.remove('hidden');
+  net
+    .connect()
+    .then(() => sendJoin(o))
+    .catch(() => setStatus(t('server_down')));
+}
+
+// ---------- Spectating (dead during a match) ----------
+function spectateTargets(): RemotePlayer[] {
+  return [...remotes.all()].filter((r) => r.alive && r.team === selfTeam);
+}
+function cycleSpectate(): void {
+  const list = spectateTargets();
+  if (!list.length) {
+    spectate = null;
+    return;
+  }
+  const i = list.findIndex((r) => r.id === spectate);
+  spectate = list[(i + 1) % list.length].id;
+}
 
 // ---------- Combat effects ----------
 const isMetalMap = () => map?.id === 'station';
@@ -271,7 +567,7 @@ const v3 = new THREE.Vector3();
 /** True when the straight line a->b is blocked by level geometry. */
 function blocked(a: THREE.Vector3, b: THREE.Vector3): boolean {
   if (!world) return false;
-  const d = v3.copy(b).sub(a);
+  const d = new THREE.Vector3().copy(b).sub(a);
   const len = d.length();
   if (len < 0.5) return false;
   d.divideScalar(len);
@@ -322,6 +618,10 @@ function onLocalEvent(e: WeaponEvent): void {
       }
       break;
     }
+    case 'throw':
+      vm?.fire();
+      sound.knifeSwing();
+      break;
     case 'reload':
       sound.reload();
       break;
@@ -346,10 +646,15 @@ function onRemoteShot(
 ): void {
   const rp: RemotePlayer | undefined = remotes.get(id);
   const def = WEAPONS[weapon];
-  const src = v1.set(...o);
+  const src = new THREE.Vector3(...o);
   const muffled = blocked(camera.position, src);
   if (def.kind === 'melee') {
     sound.knifeSwing(src);
+    return;
+  }
+  if (ends.length === 0) {
+    // decoy grenade: only the sound
+    sound.gunshot(def.kind, src, muffled, false);
     return;
   }
   rp?.model.fireKick();
@@ -357,7 +662,7 @@ function onRemoteShot(
   effects.muzzleFlash(
     muzzle,
     v2
-      .set(...(ends[0] ?? o))
+      .set(...ends[0])
       .sub(muzzle)
       .normalize(),
   );
@@ -371,38 +676,40 @@ function onRemoteShot(
   }
 }
 
-function playerName(): string {
-  const stored = localStorage.getItem('yazwar.name');
-  if (stored) return stored;
-  const name = `Lion${Math.floor(100 + Math.random() * 900)}`;
-  localStorage.setItem('yazwar.name', name);
-  return name;
-}
-function playerColor(): number {
-  const palette = [0xe8a33d, 0x3da5e8, 0xe84f3d, 0x5ad16b, 0xb55ae8, 0xe8e23d, 0x3de8c8, 0xe83d9b];
-  return palette[Math.floor(Math.random() * palette.length)];
+const SLOT_NUM: Record<WeaponSlot, number> = {
+  primary: SlotKey.Primary,
+  secondary: SlotKey.Secondary,
+  melee: SlotKey.Melee,
+  grenade: SlotKey.Grenade,
+};
+
+function inZone(z: MapZone): boolean {
+  return (
+    self.x >= z.min[0] &&
+    self.x <= z.max[0] &&
+    self.z >= z.min[2] &&
+    self.z <= z.max[2] &&
+    self.y >= z.min[1] - 0.5 &&
+    self.y <= z.max[1]
+  );
 }
 
-net
-  .connect()
-  .then(() => {
-    const params = new URLSearchParams(location.search);
-    const room = (params.get('room') ?? '').toUpperCase();
-    net.send({
-      t: 'join',
-      name: playerName(),
-      color: playerColor(),
-      room,
-      map: params.get('map') ?? undefined,
-      password: params.get('pw') ?? undefined,
-      token: room ? (sessionStorage.getItem(`yazwar.token.${room}`) ?? undefined) : undefined,
-    });
-  })
-  .catch(() => {
-    statusEl.textContent = 'تعذر الاتصال بالسيرفر. هل شغّلت npm run dev ؟';
-  });
-
-const SLOT_NUM = { primary: SlotKey.Primary, secondary: SlotKey.Secondary, melee: SlotKey.Melee } as const;
+/** One-line hint under the crosshair. */
+function currentHint(): string {
+  if (!game || !alive || !map) return '';
+  if (game.phase === 'buy') return t('buy_time');
+  if (hasCore && game.phase === 'live') {
+    if (inZone(map.sites.A) || inZone(map.sites.B))
+      return getLang() === 'ar' ? 'اضغط E مطولاً للزرع' : 'Hold E to plant';
+    return t('you_carry_core');
+  }
+  if (game.phase === 'planted' && selfTeam === DEFENDERS && game.core.pos) {
+    const [x, y, z] = game.core.pos;
+    if (Math.hypot(self.x - x, (self.y - y) * 0.6, self.z - z) < DEFUSE_RANGE + 0.6)
+      return t('hold_e_defuse');
+  }
+  return '';
+}
 
 // ---------- Main loop ----------
 let last = performance.now();
@@ -413,7 +720,7 @@ function frame(now: number): void {
   const dt = Math.min(rawDt, 0.1);
   last = now;
 
-  if (selfId) {
+  if (selfId && net.open) {
     // Inputs follow real time (up to 0.25 s per frame) so slow devices still move at full speed.
     inputAcc += Math.min(rawDt, 0.25);
     let first = true;
@@ -423,7 +730,13 @@ function frame(now: number): void {
       if (first && ws) {
         const w = ws;
         slot = input.takeSlot(SLOT_NUM[w.cur], SLOT_NUM[w.last], (s) =>
-          s === SlotKey.Primary ? !!w.primary : s === SlotKey.Secondary ? !!w.secondary : true,
+          s === SlotKey.Primary
+            ? !!w.primary
+            : s === SlotKey.Secondary
+              ? !!w.secondary
+              : s === SlotKey.Grenade
+                ? !!w.grenade
+                : true,
         );
       }
       first = false;
@@ -461,7 +774,10 @@ function frame(now: number): void {
   if (alive && self.onGround && !wasGround && lastVy < -5) sound.land();
   wasGround = self.onGround;
   lastVy = self.vy;
+  document.body.classList.toggle('in-match', !!game);
   for (const rp of remotes.all()) {
+    rp.group.visible = rp.id !== spectate;
+    rp.setTagVisible(!game || rp.team === selfTeam);
     if (!rp.alive || rp.speed < 3.2) continue;
     rp.stepAcc += rp.speed * dt;
     if (rp.stepAcc > 2.1) {
@@ -472,17 +788,36 @@ function frame(now: number): void {
     }
   }
 
-  // camera
+  // camera: own eyes, spectated teammate, or the death camera
   crouchT += ((self.crouch ? 1 : 0) - crouchT) * Math.min(1, dt * 12);
   let eye = EYE_HEIGHT - crouchT * (PLAYER_HEIGHT - PLAYER_CROUCH_HEIGHT) * (EYE_HEIGHT / PLAYER_HEIGHT);
   let roll = 0;
+  let spectating: RemotePlayer | null = null;
   if (!alive) {
     deathT = Math.min(1, deathT + dt * 1.5);
+    if (game && deathT >= 1 && !spectate) cycleSpectate();
+    spectating = spectate ? (remotes.get(spectate) ?? null) : null;
+    if (spectating && !spectating.alive) {
+      spectate = null;
+      spectating = null;
+    }
     eye = eye + (0.35 - eye) * deathT;
     roll = deathT * 0.5;
   }
-  camera.position.set(self.x, self.y + eye, self.z);
-  camera.rotation.set(input.pitch, input.yaw, roll);
+  if (spectating) {
+    const p = spectating.group.position;
+    camera.position.set(p.x, p.y + eyeHeight(spectating.crouch), p.z);
+    camera.rotation.set(spectating.pitch, spectating.group.rotation.y, 0);
+  } else {
+    camera.position.set(self.x, self.y + eye, self.z);
+    camera.rotation.set(input.pitch, input.yaw, roll);
+  }
+  if (fx.shake > 0) {
+    const s = fx.shake * 0.06;
+    camera.position.x += (Math.random() - 0.5) * s;
+    camera.position.y += (Math.random() - 0.5) * s;
+    camera.rotation.z += (Math.random() - 0.5) * s * 0.5;
+  }
 
   // weapon HUD / scope / crosshair
   const [mdx, mdy] = input.takeMouse();
@@ -498,21 +833,30 @@ function frame(now: number): void {
     }
     input.sensScale = scoped ? fov / baseFov : 1;
     hud.setScope(scoped);
+    const ar = getLang() === 'ar';
     const mode =
-      def.kind === 'melee'
+      def.kind === 'melee' || def.kind === 'grenade'
         ? ''
         : def.burst
           ? ws.burstMode
-            ? 'رشقة ×3'
-            : 'تلقائي'
+            ? ar
+              ? 'رشقة ×3'
+              : 'Burst ×3'
+            : ar
+              ? 'تلقائي'
+              : 'Auto'
           : def.auto
-            ? 'تلقائي'
-            : 'طلقة';
-    hud.setAmmo(h.id, h.mag, h.reserve, ws.reloadUntil > 0 ? 'تذخير…' : mode);
+            ? ar
+              ? 'تلقائي'
+              : 'Auto'
+            : ar
+              ? 'طلقة'
+              : 'Semi';
+    hud.setAmmo(h.id, h.mag, h.reserve, ws.reloadUntil > 0 ? (ar ? 'تذخير…' : 'Reloading…') : mode);
     const spread = currentSpread(ws, moveCtx());
     const gap =
       3 + (Math.tan(spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * (window.innerHeight / 2);
-    hud.setCrosshair(gap, alive && !scoped);
+    hud.setCrosshair(gap * settings().crossSize, alive && !scoped && !spectating);
     if (vm) {
       vm.visible = alive && !scoped;
       vm.reload = ws.reloadUntil > 0 ? 1 - (ws.reloadUntil - ws.t) / def.reloadTime : -1;
@@ -520,16 +864,22 @@ function frame(now: number): void {
     }
   }
   hud.setVitals(hp, armor);
-  hud.setDeath(!alive, killedBy, respawnIn);
+  const specName = spectating
+    ? `${t('spectating')}: ${names.get(spectating.id)?.name ?? ''} — ${t('spectate_hint')}`
+    : '';
+  hud.setDeath(!alive && !spectating, killedBy, respawnIn);
+  roundHud.update(game, money, selfTeam, hasCore, specName || currentHint());
   hud.update(dt);
 
   remotes.update(dt);
   effects.update(dt);
+  fx.update(dt);
+  ambience.update(dt, camera);
   sound.setListener(camera);
   updateLocation();
   renderer.autoClear = true;
   post.render();
-  if (vm && vm.visible) {
+  if (vm && vm.visible && !spectating) {
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(vm.scene, vm.camera);
@@ -543,18 +893,9 @@ let lastLocation = '';
 function updateLocation(): void {
   if (!map) return;
   let name = '';
+  const ar = getLang() === 'ar';
   for (const c of map.callouts) {
-    if (
-      self.x >= c.min[0] &&
-      self.x <= c.max[0] &&
-      self.z >= c.min[2] &&
-      self.z <= c.max[2] &&
-      self.y >= c.min[1] &&
-      self.y <= c.max[1]
-    ) {
-      name = `${c.ar} · ${c.en}`;
-      // later callouts in the list are more specific when zones overlap
-    }
+    if (inZone(c)) name = ar ? `${c.ar} · ${c.en}` : `${c.en} · ${c.ar}`; // later callouts are more specific
   }
   if (name !== lastLocation) {
     lastLocation = name;
@@ -593,8 +934,15 @@ window.__yazwar = {
     weapon: ws ? currentHeld(ws).id : '',
     mag: ws ? currentHeld(ws).mag : 0,
     reserve: ws ? currentHeld(ws).reserve : 0,
+    money,
+    hasCore,
+    nades: ws ? { ...ws.nades } : null,
     ...stats,
   }),
+  game: () => game,
+  lobby: () => lobby,
+  send: (m: ClientMsg) => send(m),
+  buy: (item: string) => send({ t: 'buy', item }),
   dummies: () =>
     [...remotes.all()]
       .filter((r) => r.alive && r.team !== selfTeam)
@@ -625,6 +973,9 @@ window.__yazwar = {
   spawns: () => map?.spawns,
   get team() {
     return selfTeam;
+  },
+  get spectating() {
+    return spectate;
   },
 };
 window.__yazwarTestHold = (code, down) => input.testHold(code, down);

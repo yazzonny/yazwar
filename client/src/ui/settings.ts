@@ -1,0 +1,123 @@
+/** Player settings, saved in localStorage. */
+
+export type Action =
+  | 'forward'
+  | 'back'
+  | 'left'
+  | 'right'
+  | 'jump'
+  | 'crouch'
+  | 'walk'
+  | 'reload'
+  | 'use'
+  | 'drop'
+  | 'buy'
+  | 'score'
+  | 'last'
+  | 'chat'
+  | 'chat_all';
+
+export const DEFAULT_KEYS: Record<Action, string> = {
+  forward: 'KeyW',
+  back: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  jump: 'Space',
+  crouch: 'ControlLeft',
+  walk: 'ShiftLeft',
+  reload: 'KeyR',
+  use: 'KeyE',
+  drop: 'KeyG',
+  buy: 'KeyB',
+  score: 'Tab',
+  last: 'KeyQ',
+  chat: 'Enter',
+  chat_all: 'KeyY',
+};
+
+export interface Settings {
+  name: string;
+  color: number;
+  /** Mouse sensitivity multiplier (1 = default). */
+  sens: number;
+  /** Horizontal field of view in degrees (70-110). */
+  fov: number;
+  volume: number;
+  sfx: number;
+  ambient: number;
+  crossColor: string;
+  crossSize: number;
+  quality: 'low' | 'medium' | 'high';
+  keys: Record<Action, string>;
+}
+
+const PALETTE = [0xe8a33d, 0x3da5e8, 0xe84f3d, 0x5ad16b, 0xb55ae8, 0xe8e23d, 0x3de8c8, 0xe83d9b];
+export const COLORS = PALETTE;
+
+function defaults(): Settings {
+  return {
+    name: `Lion${Math.floor(100 + Math.random() * 900)}`,
+    color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+    sens: 1,
+    fov: 90,
+    volume: 0.7,
+    sfx: 1,
+    ambient: 0.6,
+    crossColor: '#7cff6b',
+    crossSize: 1,
+    quality: 'medium',
+    keys: { ...DEFAULT_KEYS },
+  };
+}
+
+let current: Settings | null = null;
+
+export function settings(): Settings {
+  if (current) return current;
+  const d = defaults();
+  try {
+    const raw = localStorage.getItem('yazwar.settings');
+    if (raw) {
+      const s = JSON.parse(raw) as Partial<Settings>;
+      current = { ...d, ...s, keys: { ...d.keys, ...(s.keys ?? {}) } };
+    }
+  } catch {
+    /* corrupted settings: use defaults */
+  }
+  if (!current) {
+    // migrate the old name key from phase 1
+    const old = localStorage.getItem('yazwar.name');
+    current = { ...d, name: old ?? d.name };
+  }
+  return current;
+}
+
+export function saveSettings(s: Settings): void {
+  current = s;
+  localStorage.setItem('yazwar.settings', JSON.stringify(s));
+  for (const l of listeners) l(s);
+}
+
+const listeners: ((s: Settings) => void)[] = [];
+export function onSettings(l: (s: Settings) => void): void {
+  listeners.push(l);
+}
+
+/** Readable name for a key code. */
+export function keyLabel(code: string): string {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  const map: Record<string, string> = {
+    Space: 'Space',
+    ControlLeft: 'Ctrl',
+    ControlRight: 'Ctrl R',
+    ShiftLeft: 'Shift',
+    ShiftRight: 'Shift R',
+    AltLeft: 'Alt',
+    Enter: 'Enter',
+    Tab: 'Tab',
+    Backquote: '`',
+    CapsLock: 'Caps',
+  };
+  return map[code] ?? code;
+}

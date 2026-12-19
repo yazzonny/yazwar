@@ -15,6 +15,7 @@ interface Sample {
   y: number;
   z: number;
   yaw: number;
+  pitch: number;
 }
 
 export const TEAM_COLORS: Record<Team, string> = { saqr: '#e8a33d', aqrab: '#4fa8f0' };
@@ -49,7 +50,7 @@ export class RemotePlayer {
   }
 
   push(s: PlayerSnapshot, time: number): void {
-    this.samples.push({ time, x: s.x, y: s.y, z: s.z, yaw: s.yaw });
+    this.samples.push({ time, x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch });
     if (this.samples.length > 30) this.samples.shift();
     if (s.weapon !== this.weapon) {
       this.weapon = s.weapon;
@@ -85,6 +86,15 @@ export class RemotePlayer {
     const t = span > 0 ? (renderTime - a.time) / span : 0;
     this.group.position.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
     this.group.rotation.y = lerpAngle(a.yaw, b.yaw, t);
+    this.pitch = a.pitch + (b.pitch - a.pitch) * t;
+  }
+
+  /** Interpolated view pitch (for spectating). */
+  pitch = 0;
+
+  /** Name tags: only teammates during a match (enemies' names would give away their position). */
+  setTagVisible(on: boolean): void {
+    this.tag.visible = on && this.alive;
   }
 
   animate(dt: number): void {

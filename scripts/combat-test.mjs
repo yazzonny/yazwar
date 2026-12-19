@@ -22,10 +22,15 @@ const fail = async (msg) => {
 
 await page.goto(`${base}/?q=${process.env.Q ?? 'low'}&map=${mapId}`);
 await page.waitForFunction(() => window.__yazwar?.room && window.__yazwar.team, null, { timeout: 20000 });
-await page.waitForFunction(() => window.__yazwar.dummies().length === 4, null, { timeout: 5000 }).catch(() => fail('no dummies'));
+await page
+  .waitForFunction(() => window.__yazwar.dummies().length === 4, null, { timeout: 5000 })
+  .catch(() => fail('no dummies'));
 const team = await page.evaluate(() => window.__yazwar.team);
 console.log('joined', await page.evaluate(() => window.__yazwar.room), 'team', team, '· dummies: 4');
-await page.evaluate(() => { window.__yazwarTestHold('KeyZ', true); document.getElementById('overlay').classList.add('hidden'); }); // marks input as locked
+await page.evaluate(() => {
+  window.__yazwarTestHold('KeyZ', true);
+  document.getElementById('overlay').classList.add('hidden');
+}); // marks input as locked
 
 // stand on a free enemy spawn spot (dummies use spots 0-3)
 const spot = await page.evaluate((t) => {
@@ -40,9 +45,14 @@ console.log('start', JSON.stringify(start));
 // pick the nearest dummy, keep aiming at it and fire
 const target = await page.evaluate(() => {
   const me = window.__yazwar.self();
-  return window.__yazwar.dummies().sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0].id;
+  return window.__yazwar
+    .dummies()
+    .sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0].id;
 });
-const aim = setInterval(() => void page.evaluate((id) => window.__yazwar.aimAt(id), target).catch(() => {}), 30);
+const aim = setInterval(
+  () => void page.evaluate((id) => window.__yazwar.aimAt(id), target).catch(() => {}),
+  30,
+);
 await page.evaluate(() => window.__yazwarTestHold('Mouse0', true));
 await page.waitForTimeout(500);
 if (shotPrefix) await page.screenshot({ path: `${shotPrefix}-firing.png` });
@@ -82,7 +92,9 @@ if (w2 !== 'sparrow' || w3 !== 'khanjar') await fail('weapon switch failed');
 if (shotPrefix) await page.screenshot({ path: `${shotPrefix}-knife.png` });
 
 // dead dummy respawns after 3 s
-await page.waitForFunction(() => window.__yazwar.dummies().length === 4, null, { timeout: 6000 }).catch(() => fail('dummy did not respawn'));
+await page
+  .waitForFunction(() => window.__yazwar.dummies().length === 4, null, { timeout: 6000 })
+  .catch(() => fail('dummy did not respawn'));
 console.log('dummy respawned');
 
 if (errors.length) await fail('console errors: ' + errors.join(' | '));

@@ -1,4 +1,11 @@
 import { WEAPONS, type Team, type WeaponId } from '@yazwar/shared';
+import { getLang, t } from './ui/i18n';
+
+function weaponName(id: string): string {
+  const d = (WEAPONS as Record<string, { nameAr: string; nameEn: string }>)[id];
+  if (!d) return getLang() === 'ar' ? 'الشحنة' : 'Core';
+  return getLang() === 'ar' ? d.nameAr : d.nameEn;
+}
 import { TEAM_COLORS } from './players';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -43,7 +50,8 @@ export class Hud {
     this.ammoBox.style.visibility = 'visible';
     if (id !== this.last.w) {
       this.last.w = id;
-      this.wname.textContent = `${def.nameAr} · ${def.nameEn}`;
+      this.wname.textContent =
+        getLang() === 'ar' ? `${def.nameAr} · ${def.nameEn}` : `${def.nameEn} · ${def.nameAr}`;
     }
     const m = melee ? -2 : mag;
     if (m !== this.last.mag || reserve !== this.last.res) {
@@ -108,7 +116,7 @@ export class Hud {
     k.style.color = killer ? TEAM_COLORS[killer.team] : '#ccc';
     const w = document.createElement('span');
     w.className = 'wpn';
-    w.textContent = `[${WEAPONS[weapon].nameAr}]`;
+    w.textContent = `[${weaponName(weapon)}]`;
     const v = document.createElement('span');
     v.textContent = victim?.name ?? '?';
     v.style.color = victim ? TEAM_COLORS[victim.team] : '#ccc';
@@ -116,13 +124,13 @@ export class Hud {
     if (wall) {
       const x = document.createElement('span');
       x.className = 'hs';
-      x.textContent = 'عبر الجدار';
+      x.textContent = getLang() === 'ar' ? 'عبر الجدار' : 'wallbang';
       row.append(x);
     }
     if (head) {
       const x = document.createElement('span');
       x.className = 'hs';
-      x.textContent = 'رأس';
+      x.textContent = getLang() === 'ar' ? 'رأس' : 'HS';
       row.append(x);
     }
     row.append(v);
@@ -134,8 +142,8 @@ export class Hud {
   setDeath(on: boolean, by: string, seconds: number): void {
     this.death.classList.toggle('on', on);
     if (!on) return;
-    this.deathBy.textContent = by ? `بواسطة ${by}` : '';
-    this.deathTimer.textContent = `العودة بعد ${Math.ceil(seconds)} ث`;
+    this.deathBy.textContent = by ? `${t('killed_by')} ${by}` : '';
+    this.deathTimer.textContent = seconds > 0 ? `${t('respawn_in')} ${Math.ceil(seconds)} ${t('sec')}` : '';
   }
 
   update(dt: number): void {

@@ -1,7 +1,8 @@
 /** Network message types exchanged between client and server (JSON over WebSocket). */
 import type { WeaponState } from './combat.js';
 import type { HitPart, Impact, P3 } from './hitscan.js';
-import type { WeaponId } from './weapons.js';
+import type { GrenadeId, WeaponId } from './weapons.js';
+import type { GameInfo } from './game.js';
 
 /** Bit flags for buttons held in an input command. */
 export const Btn = {
@@ -16,10 +17,14 @@ export const Btn = {
   Reload: 1 << 8,
   /** Secondary action: scope (snipers) or burst toggle. */
   Alt: 1 << 9,
+  /** Interact: plant / defuse / pick up (E). */
+  Use: 1 << 10,
+  /** Drop the held weapon (G). */
+  Drop: 1 << 11,
 } as const;
 
 /** Weapon slot numbers used in input commands (0 = keep current). */
-export const SlotKey = { None: 0, Primary: 1, Secondary: 2, Melee: 3 } as const;
+export const SlotKey = { None: 0, Primary: 1, Secondary: 2, Melee: 3, Grenade: 4 } as const;
 
 /** One fixed-step input command (INPUT_DT seconds long). */
 export interface InputCmd {
@@ -70,9 +75,16 @@ export interface YouState {
   armor: number;
   helmet: boolean;
   alive: boolean;
-  /** Seconds until respawn while dead. */
+  /** Seconds until respawn while dead (lobby warm-up only). */
   respawn: number;
   weapons: WeaponState;
+  money: number;
+  /** Can't move (buy phase). */
+  frozen: boolean;
+  /** Inside own buy zone while buying is allowed. */
+  canBuy: boolean;
+  hasCore: boolean;
+  kit: boolean;
 }
 
 // ---------- Client -> Server ----------
@@ -217,6 +229,22 @@ export interface SnapshotMsg {
   time: number;
   players: PlayerSnapshot[];
   you?: YouState;
+  game?: GameInfo;
+  /** Grenades in flight. */
+  nades?: { id: number; g: GrenadeId; x: number; y: number; z: number }[];
+  /** Active smoke clouds (seconds left). */
+  smokes?: { id: number; x: number; y: number; z: number; left: number }[];
+}
+/** Grenade went off (sound + visual). */
+export interface NadeMsg {
+  t: 'nade';
+  g: GrenadeId;
+  pos: P3;
+}
+/** To one player: blinded by a flash for `dur` seconds. */
+export interface FlashMsg {
+  t: 'flash';
+  dur: number;
 }
 /** Someone fired: visual/audio effects for other clients. */
 export interface ShotMsg {
@@ -249,6 +277,46 @@ export interface KillMsg {
   head: boolean;
   wall: boolean;
 }
+/** End-of-round summary. */
+export interface RoundMsg {
+  t: 'round';
+  winner: Team;
+  reason: 'elimination' | 'explode' | 'defuse' | 'time';
+  mvp?: string;
+  score: Record<Team, number>;
+}
+/** Core events for sounds/notices: picked up, dropped, planted, defused, exploded. */
+export interface CoreMsg {
+  t: 'core';
+  event: 'pickup' | 'drop' | 'planted' | 'defused' | 'exploded' | 'plant_start' | 'defuse_start';
+  by?: string;
+  pos?: P3;
+  site?: 'A' | 'B';
+}
+/** Scoreboard rows (sent once per second). Money only for teammates. */
+export interface BoardRow {
+  id: string;
+  name: string;
+  team: Team;
+  kills: number;
+  deaths: number;
+  mvps: number;
+  ping: number;
+  alive: boolean;
+  bot: boolean;
+  money?: number;
+}
+export interface BoardMsg {
+  t: 'board';
+  rows: BoardRow[];
+}
+export interface MatchEndMsg {
+  t: 'matchEnd';
+  winner: Team | 'draw';
+  score: Record<Team, number>;
+  mvp?: string;
+}
+
 /** Sound cue from another player (reload, dry fire, weapon switch). */
 export interface SoundMsg {
   t: 'snd';
@@ -276,7 +344,13 @@ export type ServerMsg =
   | SoundMsg
   | LobbyMsg
   | ChatOutMsg
-  | NoticeMsg;
+  | NoticeMsg
+  | RoundMsg
+  | CoreMsg
+  | BoardMsg
+  | MatchEndMsg
+  | NadeMsg
+  | FlashMsg;
 
 /** Narrow unknown JSON into a client message, or null if malformed. */
 export function parseClientMsg(raw: unknown): ClientMsg | null {
@@ -317,7 +391,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
           buttons: r.buttons | 0,
           yaw: r.yaw,
           pitch: r.pitch,
-          slot: slot >= 0 && slot <= 3 ? slot : 0,
+          slot: slot >= 0 && slot <= 4 ? slot : 0,
         });
       }
       const vt = typeof m.vt === 'number' && Number.isFinite(m.vt) ? m.vt : undefined;

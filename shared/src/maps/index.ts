@@ -6,6 +6,7 @@ import type { GameMap } from './types.js';
 
 export * from './types.js';
 export { MapBuilder } from './builder.js';
+export * from './nav.js';
 
 export const MAP_IDS = ['greenhouse', 'station', 'subway'] as const;
 export type MapId = (typeof MAP_IDS)[number];

@@ -55,6 +55,9 @@ const HOLDS: Record<string, Hold> = {
     fore: [-0.02, -0.07, 0.02],
     eject: [0.02, 0.06, -0.05],
   },
+  rumman: { pos: [0.16, -0.17, -0.36], rot: [0.2, 0.3, 0], grip: [0, -0.02, 0.02], fore: null, eject: null },
+  barq: { pos: [0.16, -0.17, -0.36], rot: [0.2, 0.3, 0], grip: [0, -0.02, 0.02], fore: null, eject: null },
+  dabab: { pos: [0.16, -0.17, -0.36], rot: [0.2, 0.3, 0], grip: [0, -0.02, 0.02], fore: null, eject: null },
   khanjar: { pos: [0.18, -0.19, -0.38], rot: [0.25, 0.2, -0.3], grip: [0, 0, 0], fore: null, eject: null },
 };
 
@@ -91,6 +94,7 @@ export class ViewModel {
   private bobAmt = 0;
   private slash = 1;
   private slashDir = 1;
+  private throwT = 1;
   /** 0..1 progress of reload (or -1 when not reloading). */
   reload = -1;
   /** 0..1 draw progress. */
@@ -157,6 +161,10 @@ export class ViewModel {
 
   /** Called for each local shot. */
   fire(): void {
+    if (this.modelId === 'rumman' || this.modelId === 'barq' || this.modelId === 'dabab') {
+      this.throwT = 0;
+      return;
+    }
     if (this.modelId === 'khanjar') {
       this.slash = 0;
       this.slashDir = -this.slashDir;
@@ -242,6 +250,16 @@ export class ViewModel {
       h.rot[2] + r * 0.5 - this.swayX * 1.5,
     );
 
+    this.throwT = Math.min(1, this.throwT + dt * 2.5);
+    if (this.throwT < 1) {
+      // wind up and throw forward, then the next grenade comes up from below
+      const k = this.throwT;
+      const s = Math.sin(Math.PI * Math.min(1, k * 1.6));
+      hp.z -= s * 0.3;
+      hp.y += s * 0.12;
+      hr.x -= s * 0.9;
+      if (k > 0.6) hp.y -= (1 - k) * 0.4;
+    }
     if (this.modelId === 'khanjar' && this.slash < 1) {
       const s = Math.sin(Math.PI * this.slash);
       hr.y += s * 0.9 * this.slashDir;

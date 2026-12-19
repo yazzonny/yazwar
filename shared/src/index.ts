@@ -8,3 +8,4 @@ export * from './combat.js';
 export * from './rng.js';
 export * from './hitscan.js';
 export * from './damage.js';
+export * from './game.js';

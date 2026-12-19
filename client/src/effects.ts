@@ -131,6 +131,29 @@ export class Effects {
     }
   }
 
+  /** Fireball sparks + dark debris + a strong light pulse. `size` 1 = grenade, 3 = the Core. */
+  explosion(pos: THREE.Vector3, size: number): void {
+    const n = Math.round(40 * size);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const up = Math.random();
+      const sp = (3 + Math.random() * 6) * Math.sqrt(size);
+      const hot = i % 3 !== 0;
+      this.particle(
+        pos,
+        Math.cos(a) * sp * (1 - up * 0.5),
+        up * sp + 1,
+        Math.sin(a) * sp * (1 - up * 0.5),
+        hot ? [1, 0.55 + Math.random() * 0.35, 0.15] : [0.18, 0.16, 0.14],
+        hot ? 0.35 : 0.9,
+        hot ? 4 : 10,
+      );
+    }
+    this.light.position.copy(pos).setY(pos.y + 0.5);
+    this.light.distance = 12 * size;
+    this.lightT = 0.12 * size;
+  }
+
   blood(point: THREE.Vector3, dir: THREE.Vector3, head: boolean): void {
     const n = head ? 14 : 8;
     for (let i = 0; i < n; i++) {

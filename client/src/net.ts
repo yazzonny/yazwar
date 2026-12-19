@@ -6,6 +6,7 @@ type Handler = (msg: ServerMsg) => void;
 export class Net {
   private ws: WebSocket | null = null;
   private handlers: Handler[] = [];
+  private pingTimer = 0;
   onClose: (() => void) | null = null;
   ping = 0;
 
@@ -23,12 +24,22 @@ export class Net {
       if (msg.t === 'pong') this.ping = Math.round(performance.now() - msg.time);
       for (const h of this.handlers) h(msg);
     };
-    ws.onclose = () => this.onClose?.();
-    setInterval(() => this.send({ t: 'ping', time: performance.now() }), 1000);
+    ws.onclose = () => {
+      if (this.ws === ws) this.onClose?.();
+    };
+    clearInterval(this.pingTimer);
+    this.pingTimer = window.setInterval(
+      () => this.send({ t: 'ping', time: performance.now(), rtt: this.ping }),
+      1000,
+    );
     return new Promise((resolve, reject) => {
       ws.onopen = () => resolve();
       ws.onerror = () => reject(new Error('connection failed'));
     });
+  }
+
+  get open(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN;
   }
 
   on(h: Handler): void {
