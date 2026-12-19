@@ -4,12 +4,17 @@ import type { GameMap, MapMaterial } from '@yazwar/shared';
 import { leafCard, leafMaterial } from '../models/foliage';
 import { buildProp } from '../models/props';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { surfaceSet } from './textures';
 
 export type Quality = 'low' | 'medium' | 'high';
 
 export interface MapView {
   root: THREE.Group;
+  /** Call every frame (cascaded shadows follow the camera). */
+  update(): void;
+  /** Resize hook for the shadow cascades. */
+  resize(): void;
   dispose(): void;
 }
 
@@ -22,6 +27,7 @@ export function buildMapView(
   map: GameMap,
   renderer: THREE.WebGLRenderer,
   quality: Quality = 'medium',
+  camera?: THREE.PerspectiveCamera,
 ): MapView {
   const root = new THREE.Group();
   root.name = `map:${map.id}`;
@@ -33,7 +39,7 @@ export function buildMapView(
 
   // ---------------- materials ----------------
   const materials = new Map<string, THREE.Material>();
-  const texRes = quality === 'low' ? 256 : 512;
+  const texRes = quality === 'low' ? 256 : quality === 'high' ? 1024 : 512;
   const makeMat = (m: MapMaterial): THREE.Material => {
     const opacity = m.opacity ?? 1;
     let mt: THREE.Material;
@@ -53,6 +59,7 @@ export function buildMapView(
     } else {
       const set = m.texture ? surfaceSet(m.texture, anisotropy, texRes) : null;
       mt = new THREE.MeshStandardMaterial({
+        vertexColors: true,
         color: m.color,
         map: set?.map ?? null,
         normalMap: set?.normalMap ?? null,
@@ -76,8 +83,15 @@ export function buildMapView(
     const h = b.max[1] - b.min[1];
     const d = b.max[2] - b.min[2];
     if (w <= 0 || h <= 0 || d <= 0) continue;
-    const g = new THREE.BoxGeometry(w, h, d);
+    // tall boxes get height segments so the grime gradient at the base looks right
+    const hs = h > 1.2 ? Math.min(8, Math.ceil(h / 0.6)) : 1;
+    const g = new THREE.BoxGeometry(w, h, d, 1, hs, 1);
     g.translate(b.min[0] + w / 2, b.min[1] + h / 2, b.min[2] + d / 2);
+    // per-box texture offset so the same pattern doesn't line up on every wall
+    const def0 = map.materials[b.mat];
+    const seed = hash3(b.min[0], b.min[1], b.min[2]);
+    worldUVs(g, def0?.tile ?? 2, (seed % 997) / 997, ((seed >> 10) % 991) / 991);
+    bakeGrime(g, b.min[1], b.max[1], (((seed >> 4) % 100) / 100 - 0.5) * 0.12, quality !== 'low');
     let list = byMat.get(b.mat);
     if (!list) byMat.set(b.mat, (list = []));
     list.push(g);
@@ -87,7 +101,6 @@ export function buildMapView(
     const merged = mergeGeometries(geos, false);
     geos.forEach((g) => g.dispose());
     if (!merged) continue;
-    worldUVs(merged, def.tile ?? 2);
     let mt = materials.get(name);
     if (!mt) materials.set(name, (mt = makeMat(def)));
     const mesh = new THREE.Mesh(merged, mt);
@@ -190,6 +203,26 @@ export function buildMapView(
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
   }
+  // Cascaded shadows: crisp near the player, still present far away (like big-budget shooters).
+  let csm: CSM | null = null;
+  if (camera && shadows && t.sunIntensity > 0.5) {
+    csm = sharedCSM(scene, camera, quality, map.half);
+    csm.lightDirection.copy(new THREE.Vector3(...t.sunDir).normalize().negate());
+    for (const l of csm.lights) {
+      l.color.set(t.sunColor);
+      l.intensity = t.sunIntensity * 1.5;
+      l.visible = true;
+    }
+    csm.maxFar = map.half * 2.4;
+    csm.updateFrustums();
+    // the plain sun light is replaced by the cascade lights
+    sun.castShadow = false;
+    sun.visible = false;
+  } else if (camera) {
+    // a map without a strong sun (station interior lighting): switch the cascades off
+    const c = csmByCamera.get(camera);
+    if (c) for (const l of c.lights) l.visible = false;
+  }
   root.add(sun, sun.target);
   const maxPoint = quality === 'low' ? 3 : 8;
   for (const l of map.lights.slice(0, maxPoint)) {
@@ -199,9 +232,35 @@ export function buildMapView(
   }
 
   scene.add(root);
+  let frameCount = 0;
+  const setupMaterials = (obj: THREE.Object3D) => {
+    if (!csm) return;
+    obj.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const mt of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        const std = mt as THREE.MeshStandardMaterial;
+        if (prepared.has(mt) || !std.isMeshStandardMaterial) continue;
+        prepared.add(mt);
+        csm.setupMaterial(mt);
+        mt.needsUpdate = true;
+      }
+    });
+  };
+  setupMaterials(scene);
   return {
     root,
+    update() {
+      if (!csm) return;
+      csm.update();
+      // materials created after the map (players, weapons, effects) also receive the cascades
+      if (++frameCount % 20 === 0) setupMaterials(scene);
+    },
+    resize() {
+      csm?.updateFrustums();
+    },
     dispose() {
+      // the cascades are shared for the whole session (disposing them breaks shared materials)
       scene.remove(root);
       if (scene.environment === envTex) scene.environment = null;
       disposables.forEach((d) => d.dispose());
@@ -210,7 +269,7 @@ export function buildMapView(
 }
 
 /** Planar UVs in metres chosen by face normal, so textures keep their scale on any box size. */
-function worldUVs(g: THREE.BufferGeometry, tile: number): void {
+function worldUVs(g: THREE.BufferGeometry, tile: number, offU = 0, offV = 0): void {
   const pos = g.getAttribute('position');
   const nor = g.getAttribute('normal');
   const uv = new Float32Array(pos.count * 2);
@@ -233,8 +292,8 @@ function worldUVs(g: THREE.BufferGeometry, tile: number): void {
       u = x;
       v = y;
     }
-    uv[i * 2] = u / tile;
-    uv[i * 2 + 1] = v / tile;
+    uv[i * 2] = u / tile + offU;
+    uv[i * 2 + 1] = v / tile + offV;
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
@@ -378,4 +437,74 @@ function starField(disposables: { dispose(): void }[]): THREE.Points {
   const m = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false });
   disposables.push(geo, m);
   return new THREE.Points(geo, m);
+}
+
+function hash3(x: number, y: number, z: number): number {
+  let h =
+    Math.imul(Math.round(x * 10) | 0, 73856093) ^
+    Math.imul(Math.round(y * 10) | 0, 19349663) ^
+    Math.imul(Math.round(z * 10) | 0, 83492791);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0x5bd1e995);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+
+/**
+ * Baked "dirt and contact shadow" in vertex colours: walls get darker toward the ground (like the baked
+ * lighting in classic shooters), each box gets a small brightness variation, undersides are darker.
+ */
+function bakeGrime(
+  g: THREE.BufferGeometry,
+  minY: number,
+  maxY: number,
+  variation: number,
+  enabled: boolean,
+): void {
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    let c = 1 + variation;
+    if (enabled) {
+      const ny = nor.getY(i);
+      const y = pos.getY(i);
+      if (Math.abs(ny) < 0.5 && maxY - minY > 0.5) {
+        // vertical face: darker near its base, a touch darker under its top lip
+        const fromBase = y - minY;
+        // (clamped: a vertex a hair below the base would give NaN and blacken the whole frame via bloom)
+        c *= 0.68 + 0.32 * Math.min(1, Math.max(0, fromBase) / 1.1) ** 0.8;
+      } else if (ny < -0.5) c *= 0.75; // undersides (ceilings, overhangs)
+    }
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+/** One set of shadow cascades per camera, reused across map loads. */
+const csmByCamera = new WeakMap<THREE.Camera, CSM>();
+/** Materials already wired to the cascades. */
+const prepared = new WeakSet<THREE.Material>();
+function sharedCSM(scene: THREE.Scene, camera: THREE.PerspectiveCamera, quality: Quality, half: number): CSM {
+  let c = csmByCamera.get(camera);
+  if (!c) {
+    c = new CSM({
+      camera,
+      parent: scene,
+      cascades: quality === 'high' ? 4 : 3,
+      maxFar: half * 2.4,
+      mode: 'practical',
+      shadowMapSize: quality === 'high' ? 4096 : 2048,
+      shadowBias: -0.0004,
+      lightDirection: new THREE.Vector3(-1, -1, -1).normalize(),
+      lightIntensity: 1,
+      lightMargin: 120,
+    });
+    for (const l of c.lights) {
+      l.shadow.normalBias = 0.02;
+      l.shadow.radius = 1.5;
+    }
+    c.fade = true;
+    csmByCamera.set(camera, c);
+  }
+  return c;
 }

@@ -31,7 +31,7 @@ let view: MapView | null = null;
 function load(id: string): void {
   view?.dispose();
   const map = getMap(id);
-  view = buildMapView(scene, map, renderer, quality);
+  view = buildMapView(scene, map, renderer, quality, params.has('nocsm') ? undefined : camera);
   cutPlane.constant = cutaway ? map.viewCut : 1000;
   baseFog = { near: map.theme.fogNear, far: map.theme.fogFar };
   ui.innerHTML = `${map.nameAr} · ${map.nameEn}<div style="font-weight:400;font-size:13px;opacity:.8">1 · 2 · 3 لتغيير الخريطة — R للسقف — اسحب للتدوير</div>`;
@@ -66,6 +66,7 @@ window.addEventListener('keydown', (e) => {
 function resize(): void {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   post.setSize(window.innerWidth, window.innerHeight);
+  view?.resize();
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -83,6 +84,8 @@ function frame(): void {
       scene.fog.near = baseFog.near;
       scene.fog.far = baseFog.far;
     }
+    camera.updateMatrixWorld();
+    view?.update();
     post.render();
     requestAnimationFrame(frame);
     return;
@@ -100,6 +103,8 @@ function frame(): void {
     scene.fog.near = baseFog.near + dist * 0.9;
     scene.fog.far = baseFog.far + dist * 1.6;
   }
+  camera.updateMatrixWorld();
+  view?.update();
   post.render();
   requestAnimationFrame(frame);
 }

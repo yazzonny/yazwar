@@ -91,6 +91,7 @@ function resize(): void {
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
   post.setSize(w, h);
+  mapView?.resize();
   // horizontal FOV from settings -> vertical FOV for Three.js
   const hfov = THREE.MathUtils.degToRad(settings().fov);
   baseFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / (w / h)));
@@ -252,7 +253,7 @@ function loadMap(id: string): void {
   if (map && map.id === id) return;
   mapView?.dispose();
   map = getMap(id);
-  mapView = buildMapView(scene, map, renderer, quality);
+  mapView = buildMapView(scene, map, renderer, quality, camera);
   world = buildCollisionWorld(map);
   mapNameEl.textContent =
     getLang() === 'ar' ? `${map.nameAr} · ${map.nameEn}` : `${map.nameEn} · ${map.nameAr}`;
@@ -936,6 +937,8 @@ function frame(now: number): void {
   ambience.update(dt, camera);
   sound.setListener(camera);
   updateLocation();
+  camera.updateMatrixWorld();
+  mapView?.update();
   renderer.autoClear = true;
   post.render();
   if (vm && vm.visible && !spectating) {

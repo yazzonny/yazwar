@@ -82,6 +82,11 @@ export class Post {
   }
 
   setSize(w: number, h: number): void {
+    if (this.grade)
+      this.grade.uniforms.texel.value.set(
+        1 / (w * this.renderer.getPixelRatio()),
+        1 / (h * this.renderer.getPixelRatio()),
+      );
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);
     this.gtao?.setSize(w, h);
@@ -104,13 +109,24 @@ export class Post {
  * cool shadows / warm highlights, soft vignette and very fine animated grain.
  */
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
+  uniforms: {
+    tDiffuse: { value: null },
+    time: { value: 0 },
+    texel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
+  },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float time; uniform vec2 texel; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // light sharpening (contrast-adaptive): crisper textures and edges
+      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb
+             + texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(texel.x, 0.0)).rgb;
+      vec3 mn = min(c, n * 0.25);
+      float amt = 0.35 * (1.0 - smoothstep(0.0, 0.25, length(c - n * 0.25)));
+      c = clamp(c + (c - n * 0.25) * amt, 0.0, 1.0);
+      c = max(c, mn * 0.0);
       // S-curve contrast around mid grey
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
       // saturation
