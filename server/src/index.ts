@@ -12,7 +12,7 @@ import {
   parseClientMsg,
   type ServerMsg,
 } from '@yazwar/shared';
-import { Room, type Player } from './room.js';
+import { Room, type Player, type RoomOptions } from './room.js';
 
 const PORT = Number(process.env.PORT) || DEFAULT_PORT;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -33,8 +33,8 @@ function makeRoomCode(): string {
   }
 }
 
-function createRoom(mapId: string, code = makeRoomCode()): Room {
-  const room = new Room(code, mapId, (r) => {
+function createRoom(opts: RoomOptions, code = makeRoomCode()): Room {
+  const room = new Room(code, opts, (r) => {
     r.stop();
     rooms.delete(r.code);
     console.log(`[room ${r.code}] closed (empty)`);
@@ -115,7 +115,7 @@ wss.on('connection', (ws) => {
         if (player) return;
         const code = msg.room.toUpperCase().trim();
         if (code === '') {
-          room = createRoom(msg.map ?? DEFAULT_MAP);
+          room = createRoom({ map: msg.map ?? DEFAULT_MAP, password: msg.password, practice: msg.practice });
         } else {
           room = rooms.get(code) ?? null;
           if (!room) {
@@ -123,11 +123,32 @@ wss.on('connection', (ws) => {
             return;
           }
         }
-        player = room.addPlayer(ws, msg.name, msg.color);
-        send(ws, { t: 'welcome', id: player.id, room: room.code, map: room.map.id, tickHz: SERVER_TICK_HZ });
-        console.log(
-          `[room ${room.code}] ${player.name} (${player.id}) joined — ${room.players.size} player(s)`,
-        );
+        if (room.isBanned(msg.token)) {
+          send(ws, { t: 'error', message: 'kicked' });
+          return;
+        }
+        const back = msg.token ? room.reconnect(ws, msg.token) : null;
+        if (back) player = back;
+        else {
+          const res = room.join(ws, msg.name, msg.color, msg.password ?? '');
+          if (!res.ok) {
+            send(ws, { t: 'error', message: res.error });
+            if (room.humans === 0) room.removeIfEmpty();
+            room = null;
+            return;
+          }
+          player = res.player;
+        }
+        send(ws, {
+          t: 'welcome',
+          id: player.id,
+          room: room.code,
+          map: room.map.id,
+          tickHz: SERVER_TICK_HZ,
+          token: player.token,
+        });
+        room.markLobbyDirty();
+        console.log(`[room ${room.code}] ${player.name} (${player.id}) ${back ? 'rejoined' : 'joined'} — ${room.humans} human(s)`);
         break;
       }
       case 'input':
@@ -138,14 +159,18 @@ wss.on('connection', (ws) => {
         break;
       case 'ping':
         send(ws, { t: 'pong', time: msg.time });
+        if (room && player) room.handle(player, msg);
+        break;
+      default:
+        if (room && player) room.handle(player, msg);
         break;
     }
   });
 
   ws.on('close', () => {
     if (room && player) {
-      console.log(`[room ${room.code}] ${player.name} left`);
-      room.removePlayer(player.id);
+      console.log(`[room ${room.code}] ${player.name} disconnected`);
+      room.disconnect(player);
     }
   });
 });

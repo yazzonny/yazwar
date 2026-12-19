@@ -1,7 +1,12 @@
 import type { WebSocket } from 'ws';
+import { randomBytes } from 'node:crypto';
 import {
   Btn,
   INPUT_DT,
+  MAX_PLAYERS_PER_TEAM,
+  MAX_REWIND_MS,
+  RECONNECT_SECONDS,
+  isMapId,
   MAX_INPUTS_PER_TICK,
   MELEE_RANGE,
   SERVER_TICK_HZ,
@@ -25,7 +30,9 @@ import {
   type HitPart,
   type HitTarget,
   type Impact,
+  type ClientMsg,
   type InputCmd,
+  type LobbyMsg,
   type MoveState,
   type P3,
   type PlayerSnapshot,
@@ -39,8 +46,6 @@ import {
 
 export const MAX_HP = 100;
 export const RESPAWN_SECONDS = 3;
-/** Furthest back (ms) the server rewinds targets for a shot. */
-const MAX_REWIND_MS = 400;
 const HISTORY_MS = 1000;
 const DUMMY_COUNT = 4;
 
@@ -77,10 +82,30 @@ export interface Player {
   /** Server time of the world the client last reported seeing. */
   viewTime: number;
   bot: boolean;
+  /** Training dummy (only in a lone player's lobby). Real bots arrive in phase 7. */
+  dummy: boolean;
   /** Dummy AI phase. */
   botT: number;
   spawnIndex: number;
+  /** Secret to reclaim this slot after a disconnect. */
+  token: string;
+  ready: boolean;
+  connected: boolean;
+  /** Server time of the disconnect (when `connected` is false). */
+  disconnectedAt: number;
+  /** Client-reported round trip (ms). */
+  ping: number;
+  /** Chat flood guard: timestamps of recent messages. */
+  chatTimes: number[];
 }
+
+export interface RoomOptions {
+  map: string;
+  password?: string;
+  practice?: boolean;
+}
+
+export type JoinResult = { ok: true; player: Player } | { ok: false; error: string };
 
 interface HistoryEntry {
   time: number;
@@ -94,21 +119,39 @@ export class Room {
   private timer: NodeJS.Timeout | null = null;
   private readonly snapshotEvery = Math.max(1, Math.round(SERVER_TICK_HZ / SNAPSHOT_HZ));
   private nextId = 1;
-  readonly map: GameMap;
-  readonly world: CollisionWorld;
-  private readonly solid: AABB[];
+  map: GameMap;
+  world: CollisionWorld;
+  private solid: AABB[];
+  hostId = '';
+  ff = false;
+  password = '';
+  readonly practice: boolean;
+  phase: 'lobby' | 'match' = 'lobby';
+  private readonly banned = new Set<string>();
+  private lobbyDirty = true;
   private readonly history: HistoryEntry[] = [];
   /** Clock override for tests. */
   now: () => number = () => Date.now();
 
   constructor(
     readonly code: string,
-    mapId: string,
+    opts: RoomOptions,
     private readonly onEmpty: (room: Room) => void,
   ) {
-    this.map = getMap(mapId);
+    this.map = getMap(opts.map);
     this.world = buildCollisionWorld(this.map);
     this.solid = this.world.boxes;
+    this.password = opts.password ?? '';
+    this.practice = opts.practice ?? false;
+  }
+
+  private setMap(id: string): void {
+    if (!isMapId(id) || id === this.map.id) return;
+    this.map = getMap(id);
+    this.world = buildCollisionWorld(this.map);
+    this.solid = this.world.boxes;
+    this.history.length = 0;
+    for (const p of this.players.values()) this.placeAtSpawn(p);
   }
 
   start(): void {
@@ -141,22 +184,54 @@ export class Room {
     return n;
   }
 
-  addPlayer(socket: WebSocket | null, name: string, color: number, forceTeam?: Team, bot = false): Player {
+  /** Players that occupy a team slot (humans and bots, not training dummies). */
+  teamCount(team: Team): number {
+    let n = 0;
+    for (const p of this.players.values()) if (p.team === team && !p.dummy) n++;
+    return n;
+  }
+
+  /** A new human joining: checks password, ban, room size, then picks the emptier team. */
+  join(socket: WebSocket | null, name: string, color: number, password = ''): JoinResult {
+    if (this.password && password !== this.password) return { ok: false, error: 'bad_password' };
+    let team: Team | null = null;
+    const s = this.teamCount('saqr');
+    const a = this.teamCount('aqrab');
+    if (s < MAX_PLAYERS_PER_TEAM || a < MAX_PLAYERS_PER_TEAM) team = s <= a && s < MAX_PLAYERS_PER_TEAM ? 'saqr' : 'aqrab';
+    if (!team) return { ok: false, error: 'room_full' };
+    const p = this.addPlayer(socket, name, color, team);
+    if (!this.hostId) this.hostId = p.id;
+    this.notice('joined', [p.name]);
+    return { ok: true, player: p };
+  }
+
+  /** Reattach a socket to a disconnected player's slot. */
+  reconnect(socket: WebSocket, token: string): Player | null {
+    if (this.banned.has(token)) return null;
+    for (const p of this.players.values()) {
+      if (p.token === token && !p.bot) {
+        if (p.socket && p.socket !== socket) p.socket.close();
+        p.socket = socket;
+        p.connected = true;
+        p.queue.length = 0;
+        this.lobbyDirty = true;
+        this.notice('reconnected', [p.name]);
+        return p;
+      }
+    }
+    return null;
+  }
+
+  isBanned(token: string | undefined): boolean {
+    return !!token && this.banned.has(token);
+  }
+
+  addPlayer(socket: WebSocket | null, name: string, color: number, forceTeam?: Team, bot = false, dummy = false): Player {
     const id = `${bot ? 'b' : 'p'}${this.nextId}`;
     const num = this.nextId++;
     let team: Team;
     if (forceTeam) team = forceTeam;
-    else {
-      // Temporary auto-balance until the lobby team picker (phase 3). Dummies don't count.
-      let saqr = 0;
-      let all = 0;
-      for (const o of this.players.values()) {
-        if (o.bot) continue;
-        all++;
-        if (o.team === 'saqr') saqr++;
-      }
-      team = saqr <= all - saqr ? 'saqr' : 'aqrab';
-    }
+    else team = this.teamCount('saqr') <= this.teamCount('aqrab') ? 'saqr' : 'aqrab';
     let sameTeam = 0;
     for (const o of this.players.values()) if (o.team === team) sameTeam++;
     const p: Player = {
@@ -182,34 +257,189 @@ export class Room {
       deaths: 0,
       viewTime: this.now(),
       bot,
+      dummy,
       botT: num * 1.7,
       spawnIndex: sameTeam,
+      token: bot ? '' : randomBytes(12).toString('hex'),
+      ready: bot,
+      connected: true,
+      disconnectedAt: 0,
+      ping: 0,
+      chatTimes: [],
     };
     this.placeAtSpawn(p);
     this.players.set(id, p);
+    this.lobbyDirty = true;
     if (!bot) this.syncDummies();
     return p;
+  }
+
+  /** Socket closed: keep the slot for RECONNECT_SECONDS. */
+  disconnect(p: Player): void {
+    if (!this.players.has(p.id)) return;
+    p.socket = null;
+    p.connected = false;
+    p.disconnectedAt = this.now();
+    p.queue.length = 0;
+    this.lobbyDirty = true;
+    this.notice('disconnected', [p.name]);
+    if (p.id === this.hostId) this.migrateHost();
   }
 
   removePlayer(id: string): void {
     const p = this.players.get(id);
     this.players.delete(id);
-    if (p && !p.bot) this.syncDummies();
+    this.lobbyDirty = true;
+    if (p && !p.bot) {
+      this.syncDummies();
+      if (p.id === this.hostId) this.migrateHost();
+    }
     if (this.humans === 0) {
       for (const o of [...this.players.values()]) this.players.delete(o.id);
       this.onEmpty(this);
     }
   }
 
-  /** Training dummies only exist while exactly one human is in the room. */
+  private migrateHost(): void {
+    const next = [...this.players.values()].find((o) => !o.bot && o.connected && o.id !== this.hostId);
+    const prev = this.hostId;
+    this.hostId = next?.id ?? [...this.players.values()].find((o) => !o.bot)?.id ?? '';
+    if (this.hostId && this.hostId !== prev) {
+      const h = this.players.get(this.hostId);
+      if (h) this.notice('new_host', [h.name]);
+    }
+    this.lobbyDirty = true;
+  }
+
+  // ---------------- lobby / room messages ----------------
+
+  /** Handle a lobby/chat/host message from a player. */
+  handle(p: Player, msg: ClientMsg): void {
+    const isHost = p.id === this.hostId;
+    switch (msg.t) {
+      case 'team': {
+        if (this.phase !== 'lobby' || p.team === msg.team) return;
+        if (this.teamCount(msg.team) >= MAX_PLAYERS_PER_TEAM) {
+          this.send(p, { t: 'error', message: 'team_full' });
+          return;
+        }
+        p.team = msg.team;
+        p.spawnIndex = this.teamCount(msg.team) - 1;
+        p.weapons = createWeaponState(TEAM_PRIMARY[p.team]);
+        this.placeAtSpawn(p);
+        p.alive = true;
+        p.hp = MAX_HP;
+        this.syncDummies();
+        this.lobbyDirty = true;
+        return;
+      }
+      case 'ready':
+        p.ready = msg.ready;
+        this.lobbyDirty = true;
+        return;
+      case 'start':
+        if (!isHost) return;
+        if (this.phase === 'lobby') this.startMatch();
+        else this.endMatch();
+        return;
+      case 'kick': {
+        if (!isHost || msg.id === p.id) return;
+        const k = this.players.get(msg.id);
+        if (!k) return;
+        if (k.token) this.banned.add(k.token);
+        this.send(k, { t: 'error', message: 'kicked' });
+        k.socket?.close();
+        this.notice('kicked', [k.name]);
+        this.removePlayer(k.id);
+        return;
+      }
+      case 'settings':
+        if (!isHost) return;
+        if (msg.map && this.phase === 'lobby') this.setMap(msg.map);
+        if (msg.ff !== undefined) this.ff = msg.ff;
+        if (msg.password !== undefined) this.password = msg.password;
+        this.lobbyDirty = true;
+        return;
+      case 'chat': {
+        const now = this.now();
+        p.chatTimes = p.chatTimes.filter((t) => now - t < 5000);
+        if (p.chatTimes.length >= 5) return;
+        p.chatTimes.push(now);
+        const text = sanitizeChat(msg.text);
+        if (!text) return;
+        const out = { t: 'chat' as const, from: p.id, name: p.name, team: p.team, all: msg.all, text };
+        for (const o of this.players.values()) if (msg.all || o.team === p.team) this.send(o, out);
+        return;
+      }
+      case 'ping':
+        if (msg.rtt !== undefined) p.ping = Math.max(0, Math.min(9999, Math.round(msg.rtt)));
+        return;
+      default:
+        return;
+    }
+  }
+
+  /** Lobby -> match. Phase 4 replaces this with the round system. */
+  startMatch(): void {
+    this.phase = 'match';
+    for (const p of [...this.players.values()]) if (p.dummy) this.players.delete(p.id);
+    const idx: Record<Team, number> = { saqr: 0, aqrab: 0 };
+    for (const p of this.players.values()) {
+      p.spawnIndex = idx[p.team]++;
+      p.kills = p.deaths = 0;
+      this.respawn(p);
+    }
+    this.lobbyDirty = true;
+    this.notice('match_started');
+  }
+
+  endMatch(): void {
+    this.phase = 'lobby';
+    for (const p of this.players.values()) {
+      p.ready = p.bot;
+      this.respawn(p);
+    }
+    this.syncDummies();
+    this.lobbyDirty = true;
+  }
+
+  markLobbyDirty(): void {
+    this.lobbyDirty = true;
+  }
+
+  /** Close the room if no human is in it (e.g. a failed first join). */
+  removeIfEmpty(): void {
+    if (this.humans === 0) this.onEmpty(this);
+  }
+
+  notice(key: string, args?: string[]): void {
+    this.broadcast({ t: 'notice', key, args });
+  }
+
+  lobbyMsg(): LobbyMsg {
+    return {
+      t: 'lobby',
+      host: this.hostId,
+      map: this.map.id,
+      ff: this.ff,
+      locked: this.password !== '',
+      practice: this.practice,
+      phase: this.phase,
+      players: [...this.players.values()]
+        .filter((p) => !p.dummy)
+        .map((p) => ({ id: p.id, name: p.name, team: p.team, ready: p.ready, bot: p.bot, connected: p.connected })),
+    };
+  }
+
+  /** Training dummies only exist in the lobby while exactly one human (and no bots) is in the room. */
   private syncDummies(): void {
-    const humans = [...this.players.values()].filter((p) => !p.bot);
-    const dummies = [...this.players.values()].filter((p) => p.bot);
-    if (humans.length === 1) {
-      const enemy: Team = humans[0].team === 'saqr' ? 'aqrab' : 'saqr';
+    const others = [...this.players.values()].filter((p) => !p.dummy);
+    const dummies = [...this.players.values()].filter((p) => p.dummy);
+    if (this.phase === 'lobby' && others.length === 1 && !others[0].bot) {
+      const enemy: Team = others[0].team === 'saqr' ? 'aqrab' : 'saqr';
       for (const d of dummies) if (d.team !== enemy) this.players.delete(d.id);
-      const have = [...this.players.values()].filter((p) => p.bot).length;
-      for (let i = have; i < DUMMY_COUNT; i++) this.addPlayer(null, `هدف ${i + 1}`, 0x888888, enemy, true);
+      const have = [...this.players.values()].filter((p) => p.dummy).length;
+      for (let i = have; i < DUMMY_COUNT; i++) this.addPlayer(null, `هدف ${i + 1}`, 0x888888, enemy, true, true);
     } else for (const d of dummies) this.players.delete(d.id);
   }
 
@@ -242,9 +472,16 @@ export class Room {
   update(dt: number): void {
     this.tick++;
     const now = this.now();
+    for (const p of [...this.players.values()]) {
+      if (!p.bot && !p.connected && now - p.disconnectedAt > RECONNECT_SECONDS * 1000) {
+        this.notice('left', [p.name]);
+        this.removePlayer(p.id);
+        if (this.humans === 0) return;
+      }
+    }
     for (const p of this.players.values()) {
       if (!p.alive && now >= p.respawnAt) this.respawn(p);
-      if (p.bot) this.botInputs(p, dt);
+      if (p.dummy) this.botInputs(p, dt);
       // Each input is INPUT_DT of movement. Players earn budget in real time so they cannot speed-hack.
       p.budget = Math.min(p.budget + dt, 0.25);
       let processed = 0;
@@ -259,6 +496,10 @@ export class Room {
     }
     this.recordHistory(now);
     if (this.tick % this.snapshotEvery === 0) this.broadcastSnapshot();
+    if (this.lobbyDirty) {
+      this.lobbyDirty = false;
+      this.broadcast(this.lobbyMsg());
+    }
   }
 
   private applyCmd(p: Player, cmd: InputCmd): void {
@@ -287,7 +528,7 @@ export class Room {
     let yaw = p.yaw;
     let best = Infinity;
     for (const o of this.players.values()) {
-      if (o.bot || !o.alive) continue;
+      if (o.dummy || !o.alive) continue;
       const dx = o.move.x - p.move.x;
       const dz = o.move.z - p.move.z;
       const d = dx * dx + dz * dz;
@@ -363,7 +604,7 @@ export class Room {
     for (const q of this.players.values()) byNum.set(q.num, q);
     const skip = (num: number) => {
       const q = byNum.get(num);
-      return !q || q.team === p.team; // friendly fire off
+      return !q || (q.team === p.team && !this.ff);
     };
     const melee = def.kind === 'melee';
     const range = melee ? MELEE_RANGE : 250;
@@ -471,6 +712,14 @@ function round3(n: number): number {
 }
 const r3 = (v: P3): P3 => [round3(v[0]), round3(v[1]), round3(v[2])];
 const roundImpact = (i: Impact): Impact => ({ point: r3(i.point), normal: i.normal });
+
+function sanitizeChat(text: string): string {
+  return [...text]
+    .filter((ch) => ch.charCodeAt(0) >= 32)
+    .join('')
+    .trim()
+    .slice(0, 160);
+}
 
 function sanitizeName(name: string): string {
   return [...name]

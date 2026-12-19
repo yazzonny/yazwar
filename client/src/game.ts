@@ -150,6 +150,7 @@ net.on((msg) => {
         world = buildCollisionWorld(map);
         mapNameEl.textContent = `${map.nameAr} · ${map.nameEn}`;
       }
+      sessionStorage.setItem(`yazwar.token.${roomCode}`, msg.token);
       history.replaceState(null, '', `?room=${roomCode}`);
       statusEl.textContent = `متصل · الغرفة ${roomCode}`;
       break;
@@ -234,7 +235,13 @@ net.on((msg) => {
     }
     case 'error':
       statusEl.textContent =
-        msg.message === 'room_not_found' ? 'الغرفة غير موجودة — سيتم إنشاء غرفة جديدة…' : msg.message;
+        ({
+          room_not_found: 'الغرفة غير موجودة — سيتم إنشاء غرفة جديدة…',
+          room_full: 'الغرفة ممتلئة (12 لاعب)',
+          bad_password: 'كلمة السر غير صحيحة',
+          kicked: 'تم طردك من الغرفة',
+          team_full: 'الفريق ممتلئ',
+        } as Record<string, string>)[msg.message] ?? msg.message;
       if (msg.message === 'room_not_found') {
         setTimeout(() => net.send({ t: 'join', name: playerName(), color: playerColor(), room: '' }), 1200);
       }
@@ -362,13 +369,15 @@ net
   .connect()
   .then(() => {
     const params = new URLSearchParams(location.search);
-    const room = params.get('room') ?? '';
+    const room = (params.get('room') ?? '').toUpperCase();
     net.send({
       t: 'join',
       name: playerName(),
       color: playerColor(),
       room,
       map: params.get('map') ?? undefined,
+      password: params.get('pw') ?? undefined,
+      token: room ? (sessionStorage.getItem(`yazwar.token.${room}`) ?? undefined) : undefined,
     });
   })
   .catch(() => {

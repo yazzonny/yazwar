@@ -32,3 +32,10 @@ export const MAX_INPUTS_PER_TICK = 6;
 
 /** Default WebSocket port for the game server. */
 export const DEFAULT_PORT = 2567;
+
+/** Seconds a disconnected player keeps their slot. */
+export const RECONNECT_SECONDS = 30;
+/** Max humans in one room (2 teams x 6). */
+export const MAX_ROOM_PLAYERS = MAX_PLAYERS_PER_TEAM * 2;
+/** Lag compensation: furthest the server rewinds hitboxes (ms). */
+export const MAX_REWIND_MS = 200;

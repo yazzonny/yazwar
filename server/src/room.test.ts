@@ -11,25 +11,25 @@ function fakeSocket() {
 
 describe('room combat', () => {
   it('spawns dummies for a lone player and removes them when a second joins', () => {
-    const room = new Room('T', 'greenhouse', () => {});
-    room.addPlayer(fakeSocket().ws, 'a', 0);
-    expect([...room.players.values()].filter((p) => p.bot).length).toBe(4);
-    room.addPlayer(fakeSocket().ws, 'b', 0);
-    expect([...room.players.values()].filter((p) => p.bot).length).toBe(0);
+    const room = new Room('T', { map: 'greenhouse' }, () => {});
+    room.join(fakeSocket().ws, 'a', 0);
+    expect([...room.players.values()].filter((p) => p.dummy).length).toBe(4);
+    room.join(fakeSocket().ws, 'b', 0);
+    expect([...room.players.values()].filter((p) => p.dummy).length).toBe(0);
   });
 
   it('shooting a dummy hurts it, kills it, and it respawns', () => {
     let clock = 10000;
-    const room = new Room('T', 'greenhouse', () => {});
+    const room = new Room('T', { map: 'greenhouse' }, () => {});
     room.now = () => clock;
     const s = fakeSocket();
-    const me = room.addPlayer(s.ws, 'a', 0);
-    const dummy = [...room.players.values()].find((p) => p.bot)!;
+    const me = (room.join(s.ws, 'a', 0) as { player: ReturnType<Room['addPlayer']> }).player;
+    const dummy = [...room.players.values()].find((p) => p.dummy)!;
     // put both on an open floor in the north court, facing each other, 8 m apart
     const at = { x: 0, y: 0, z: -30 };
     room.teleport(me, at.x, at.y, at.z + 8, 0);
     room.teleport(dummy, at.x, at.y, at.z, Math.PI);
-    dummy.bot = false; // freeze it (no AI inputs)
+    dummy.dummy = false; // freeze it (no AI inputs)
     me.viewTime = clock;
     // aim at chest: pitch toward chest height
     const dy = 1.3 - eyeHeight(false);
@@ -69,11 +69,11 @@ describe('room combat', () => {
 
   it('lag compensation hits where the target was on the shooter screen', () => {
     let clock = 50000;
-    const room = new Room('T', 'greenhouse', () => {});
+    const room = new Room('T', { map: 'greenhouse' }, () => {});
     room.now = () => clock;
-    const me = room.addPlayer(fakeSocket().ws, 'a', 0);
-    const dummy = [...room.players.values()].find((p) => p.bot)!;
-    dummy.bot = false;
+    const me = (room.join(fakeSocket().ws, 'a', 0) as { player: ReturnType<Room['addPlayer']> }).player;
+    const dummy = [...room.players.values()].find((p) => p.dummy)!;
+    dummy.dummy = false;
     room.teleport(me, 0, 0, -22, 0);
     room.teleport(dummy, 0, 0, -30, 0);
     let seq = 0;
@@ -85,7 +85,7 @@ describe('room combat', () => {
     }
     const seen = clock;
     // dummy steps 2 m sideways after the moment the shooter saw it
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 4; i++) {
       clock += 1000 / 30;
       room.teleport(dummy, 2, 0, -30, 0);
       room.update(1 / 30);

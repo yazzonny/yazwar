@@ -84,6 +84,12 @@ export interface JoinMsg {
   room: string;
   /** Map for a newly created room (ignored when joining). */
   map?: string;
+  /** Room password (when joining a locked room, or to lock a new one). */
+  password?: string;
+  /** Reconnect token from an earlier `welcome` in this room. */
+  token?: string;
+  /** Create a practice room (bots fill both teams, match starts at once). */
+  practice?: boolean;
 }
 export interface InputMsg {
   t: 'input';
@@ -102,8 +108,62 @@ export interface DebugTpMsg {
 export interface PingMsg {
   t: 'ping';
   time: number;
+  /** Client's last measured round-trip time (ms), shown on the scoreboard. */
+  rtt?: number;
 }
-export type ClientMsg = JoinMsg | InputMsg | PingMsg | DebugTpMsg;
+export interface TeamMsg {
+  t: 'team';
+  team: Team;
+}
+export interface ReadyMsg {
+  t: 'ready';
+  ready: boolean;
+}
+/** Host only: start the match / go back to the lobby. */
+export interface StartMsg {
+  t: 'start';
+}
+export interface KickMsg {
+  t: 'kick';
+  id: string;
+}
+/** Host only: change lobby settings. */
+export interface SettingsMsg {
+  t: 'settings';
+  map?: string;
+  ff?: boolean;
+  /** Empty string removes the password. */
+  password?: string;
+}
+/** Host only: add or remove a bot on a team. */
+export interface BotMsg {
+  t: 'bot';
+  team: Team;
+  add: boolean;
+}
+export interface ChatMsg {
+  t: 'chat';
+  text: string;
+  /** true = everyone, false = own team only. */
+  all: boolean;
+}
+export interface BuyMsg {
+  t: 'buy';
+  item: string;
+}
+export type ClientMsg =
+  | JoinMsg
+  | InputMsg
+  | PingMsg
+  | DebugTpMsg
+  | TeamMsg
+  | ReadyMsg
+  | StartMsg
+  | KickMsg
+  | SettingsMsg
+  | BotMsg
+  | ChatMsg
+  | BuyMsg;
 
 // ---------- Server -> Client ----------
 export interface WelcomeMsg {
@@ -112,6 +172,42 @@ export interface WelcomeMsg {
   room: string;
   map: string;
   tickHz: number;
+  /** Keep this to rejoin the same slot after a disconnect. */
+  token: string;
+}
+export interface LobbyPlayer {
+  id: string;
+  name: string;
+  team: Team;
+  ready: boolean;
+  bot: boolean;
+  connected: boolean;
+}
+/** Room/lobby state, sent whenever it changes. */
+export interface LobbyMsg {
+  t: 'lobby';
+  host: string;
+  map: string;
+  ff: boolean;
+  locked: boolean;
+  practice: boolean;
+  /** 'lobby' = waiting/warm-up, 'match' = match running. */
+  phase: 'lobby' | 'match';
+  players: LobbyPlayer[];
+}
+export interface ChatOutMsg {
+  t: 'chat';
+  from: string;
+  name: string;
+  team: Team;
+  all: boolean;
+  text: string;
+}
+/** System notice; `key` is translated by the client. */
+export interface NoticeMsg {
+  t: 'notice';
+  key: string;
+  args?: string[];
 }
 export interface SnapshotMsg {
   t: 'snap';
@@ -168,7 +264,19 @@ export interface ErrorMsg {
   t: 'error';
   message: string;
 }
-export type ServerMsg = WelcomeMsg | SnapshotMsg | PongMsg | ErrorMsg | ShotMsg | HitMsg | HurtMsg | KillMsg | SoundMsg;
+export type ServerMsg =
+  | WelcomeMsg
+  | SnapshotMsg
+  | PongMsg
+  | ErrorMsg
+  | ShotMsg
+  | HitMsg
+  | HurtMsg
+  | KillMsg
+  | SoundMsg
+  | LobbyMsg
+  | ChatOutMsg
+  | NoticeMsg;
 
 /** Narrow unknown JSON into a client message, or null if malformed. */
 export function parseClientMsg(raw: unknown): ClientMsg | null {
@@ -183,7 +291,10 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
         name: m.name,
         room: m.room,
         color: m.color,
-        map: typeof m.map === 'string' ? m.map : undefined,
+        map: str(m.map, 32),
+        password: str(m.password, 32),
+        token: str(m.token, 64),
+        practice: m.practice === true,
       };
     case 'input': {
       if (!Array.isArray(m.cmds) || m.cmds.length > 30) return null;
@@ -213,8 +324,38 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'ping':
       if (typeof m.time !== 'number') return null;
-      return { t: 'ping', time: m.time };
+      return { t: 'ping', time: m.time, rtt: typeof m.rtt === 'number' && Number.isFinite(m.rtt) ? m.rtt : undefined };
+    case 'team':
+      return m.team === 'saqr' || m.team === 'aqrab' ? { t: 'team', team: m.team } : null;
+    case 'ready':
+      return { t: 'ready', ready: m.ready === true };
+    case 'start':
+      return { t: 'start' };
+    case 'kick':
+      return typeof m.id === 'string' ? { t: 'kick', id: m.id.slice(0, 16) } : null;
+    case 'settings':
+      return {
+        t: 'settings',
+        map: str(m.map, 32),
+        ff: typeof m.ff === 'boolean' ? m.ff : undefined,
+        password: str(m.password, 32),
+      };
+    case 'bot':
+      if (m.team !== 'saqr' && m.team !== 'aqrab') return null;
+      return { t: 'bot', team: m.team, add: m.add === true };
+    case 'chat': {
+      const text = str(m.text, 200);
+      return text ? { t: 'chat', text, all: m.all === true } : null;
+    }
+    case 'buy': {
+      const item = str(m.item, 24);
+      return item ? { t: 'buy', item } : null;
+    }
     default:
       return null;
   }
+}
+
+function str(v: unknown, max: number): string | undefined {
+  return typeof v === 'string' ? v.slice(0, max) : undefined;
 }

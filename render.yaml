@@ -1,0 +1,8 @@
+# Render.com blueprint: "New > Blueprint" (or the Deploy button in README) reads this file.
+services:
+  - type: web
+    name: yazwar
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
