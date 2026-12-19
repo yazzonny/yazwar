@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { MapProp } from '@yazwar/shared';
 import { box, cyl, group, mat } from './kit';
+import { hangingCard, leafCard, leafMaterial } from './foliage';
 
 /**
  * Decorative low-poly props for maps. Collision for props is authored separately in the map data.
@@ -51,73 +52,115 @@ function rng(seed: number): () => number {
 }
 
 // ---------------------------------------------------------------- vegetation
-const LEAF = [0x3f7a2e, 0x4f8a35, 0x36702a, 0x5a9440];
 
 const palm: Builder = (g, p) => {
   const r = rng(Math.round(p.pos[0] * 13 + p.pos[2] * 7));
-  const trunk = mat(0x7a6448);
+  const bark = mat(0x7a6448, { rough: 0.95 });
+  const ring = mat(0x5e4b34, { rough: 0.95 });
   const lean = (r() - 0.5) * 0.4;
   let pos = new THREE.Vector3(0, 0, 0);
-  for (let i = 0; i < 6; i++) {
-    const next = pos.clone().add(new THREE.Vector3(lean * 0.25 * i * 0.3, 0.75, lean * 0.15));
-    const seg = cyl(g, 0.17 - i * 0.012, 0.8, trunk, 0, 0, 0, 'y', 6, 0.15 - i * 0.012);
+  for (let i = 0; i < 7; i++) {
+    const next = pos.clone().add(new THREE.Vector3(lean * 0.08 * i, 0.68, lean * 0.05));
+    const rad = 0.17 - i * 0.012;
+    const seg = cyl(g, rad, 0.7, bark, 0, 0, 0, 'y', 12, rad - 0.012);
     seg.position.copy(pos).add(next).multiplyScalar(0.5);
     seg.rotation.z = -lean * 0.3;
+    const rg = cyl(g, rad + 0.02, 0.06, ring, 0, 0, 0, 'y', 12);
+    rg.position.copy(next);
     pos = next;
   }
   const crown = group(g, pos.x, pos.y, pos.z);
-  const n = 8;
+  const frond = leafMaterial('frond');
+  const n = 12;
   for (let i = 0; i < n; i++) {
-    const frond = group(crown);
-    frond.rotation.y = (i / n) * Math.PI * 2 + r() * 0.3;
-    const leafMat = mat(LEAF[i % LEAF.length]);
-    // two-segment drooping frond
-    const a = box(frond, 0.5, 0.04, 1.4, leafMat, 0, 0.15, -0.65, 0.35);
-    a.rotation.x = -0.25;
-    box(frond, 0.4, 0.04, 1.3, leafMat, 0, -0.25, -1.8, 0.55);
+    const yaw = (i / n) * Math.PI * 2 + r() * 0.4;
+    const up = i % 3 === 0 ? 0.55 : 0.15;
+    leafCard(crown, frond, 1.1, 2.6 + r() * 0.6, 0, 0.05, 0, yaw, up, 1.4 + r() * 0.5, (r() - 0.5) * 0.6);
   }
-  for (let i = 0; i < 3; i++) {
-    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0), mat(0x5b4a2a));
-    c.position.set(Math.cos(i * 2) * 0.15, -0.1, Math.sin(i * 2) * 0.15);
+  for (let i = 0; i < 4; i++) {
+    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), mat(0x5b4a2a));
+    c.position.set(Math.cos(i * 1.7) * 0.15, -0.12, Math.sin(i * 1.7) * 0.15);
     crown.add(c);
   }
 };
 
 const fern: Builder = (g, p) => {
   const r = rng(Math.round(p.pos[0] * 31 + p.pos[2] * 17));
-  const n = 9;
+  const m = leafMaterial('fern');
+  const n = 14;
   for (let i = 0; i < n; i++) {
-    const leaf = group(g);
-    leaf.rotation.y = (i / n) * Math.PI * 2 + r() * 0.4;
-    const m = mat(LEAF[i % LEAF.length]);
-    box(leaf, 0.22, 0.03, 0.7, m, 0, 0.25, -0.3, 0.7);
-    box(leaf, 0.16, 0.03, 0.5, m, 0, 0.42, -0.72, 0.1);
+    const yaw = (i / n) * Math.PI * 2 + r() * 0.5;
+    leafCard(
+      g,
+      m,
+      0.5,
+      0.9 + r() * 0.4,
+      0,
+      0.05,
+      0,
+      yaw,
+      0.75 + r() * 0.35,
+      1.6 + r() * 0.6,
+      (r() - 0.5) * 0.4,
+    );
   }
+  leafCard(g, leafMaterial('grass'), 0.6, 0.5, 0, 0, 0, r() * 3, 1.5, 0);
 };
 
 const bush: Builder = (g, p) => {
   const r = rng(Math.round(p.pos[0] * 3 + p.pos[2] * 11));
-  for (let i = 0; i < 4; i++) {
-    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 + r() * 0.3, 0), mat(LEAF[i % 4]));
-    s.position.set((r() - 0.5) * 0.9, 0.35 + r() * 0.3, (r() - 0.5) * 0.9);
-    g.add(s);
+  // small dark core so leaf cards never show gaps
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), mat(0x1f3816, { rough: 0.9 }));
+  core.position.y = 0.35;
+  core.scale.set(1.1, 0.75, 1.1);
+  g.add(core);
+  const broad = leafMaterial('broad');
+  const broad2 = leafMaterial('broad', 0xc8e0a0);
+  for (let i = 0; i < 34; i++) {
+    const yaw = r() * Math.PI * 2;
+    const h = 0.1 + r() * 0.55;
+    const out = 0.15 + r() * 0.2;
+    leafCard(
+      g,
+      i % 3 ? broad : broad2,
+      0.6,
+      0.75 + r() * 0.3,
+      Math.sin(yaw) * out,
+      h,
+      Math.cos(yaw) * out,
+      yaw + Math.PI,
+      0.35 + r() * 0.8,
+      0.9,
+      r() - 0.5,
+    );
   }
 };
 
 const bedPlants: Builder = (g, p) => {
   const r = rng(Math.round(p.pos[0] * 5 + p.pos[2] * 19));
-  for (let i = 0; i < 4; i++) {
-    const sub = group(g, (r() - 0.5) * 1.2, 0, -1.4 + i * 0.95);
-    sub.scale.setScalar(0.45 + r() * 0.25);
-    fern(sub, { ...p, pos: [p.pos[0] + i, 0, p.pos[2] + i] });
+  for (let i = 0; i < 7; i++) {
+    const sub = group(g, (r() - 0.5) * 1.3, 0, -1.8 + i * 0.6);
+    sub.scale.setScalar(0.6 + r() * 0.35);
+    if (i % 2) bush(sub, { ...p, pos: [p.pos[0] + i, 0, p.pos[2] - i] });
+    else fern(sub, { ...p, pos: [p.pos[0] + i, 0, p.pos[2] + i] });
   }
 };
 
 const vineWall: Builder = (g, p) => {
   const r = rng(Math.round(p.pos[0] * 7 + p.pos[2] * 3));
-  for (let i = 0; i < 9; i++) {
-    const len = 1 + r() * 3;
-    box(g, 0.25 + r() * 0.3, len, 0.08, mat(LEAF[i % 4]), (i - 4) * 0.7, -len / 2, 0);
+  const ivy = leafMaterial('ivy');
+  for (let i = 0; i < 12; i++) {
+    const len = 1.2 + r() * 3.2;
+    hangingCard(
+      g,
+      ivy,
+      0.6 + r() * 0.3,
+      len,
+      (i - 5.5) * 0.5 + (r() - 0.5) * 0.3,
+      0,
+      0.03 + r() * 0.04,
+      (r() - 0.5) * 0.3,
+    );
   }
 };
 
@@ -164,7 +207,7 @@ const glassDome: Builder = (g, p) => {
     const z = Math.round(((r() - 0.5) * l) / 8) * 8;
     const yTop = 9 + Math.sqrt(Math.max(0, 1 - (x / (w / 2)) ** 2)) * (h - 9);
     const len = 2 + r() * 5;
-    box(g, 0.2, len, 0.2, mat(LEAF[i % 4]), x, yTop - len / 2, z);
+    hangingCard(g, leafMaterial('ivy'), 0.5, len, x, yTop, z, r() * Math.PI);
   }
 };
 
@@ -568,36 +611,126 @@ const neonPillar: Builder = (g, p) => {
     box(g, 0.07, 3.2, 0.07, neon, x, 3.6, z);
 };
 
+/** Brushed stainless panels with seams, rivets and road grime along the bottom (one 3 m repeat). */
+let trainSkinTex: THREE.CanvasTexture | null = null;
+function trainSkin(): THREE.CanvasTexture {
+  if (trainSkinTex) return trainSkinTex;
+  const W = 512;
+  const H = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.fillStyle = '#c9ced3';
+  g.fillRect(0, 0, W, H);
+  // brushed streaks
+  let seed = 5;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 900; i++) {
+    const y = r() * H;
+    g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '60,66,72'},${0.04 + r() * 0.06})`;
+    g.fillRect(r() * W, y, 40 + r() * 200, 1);
+  }
+  // corrugated ribs on the lower half
+  for (let y = H * 0.62; y < H * 0.95; y += 9) {
+    g.fillStyle = 'rgba(255,255,255,0.25)';
+    g.fillRect(0, y, W, 2);
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    g.fillRect(0, y + 3, W, 2);
+  }
+  // panel seams + rivets
+  g.fillStyle = 'rgba(30,34,38,0.55)';
+  g.fillRect(0, 0, 2, H);
+  g.fillRect(W / 2, 0, 2, H);
+  g.fillStyle = 'rgba(40,44,48,0.5)';
+  for (let y = 10; y < H; y += 22) {
+    g.fillRect(6, y, 3, 3);
+    g.fillRect(W / 2 + 6, y, 3, 3);
+  }
+  // grime: darker toward the bottom, with streaks running down
+  const grd = g.createLinearGradient(0, H * 0.55, 0, H);
+  grd.addColorStop(0, 'rgba(60,50,40,0)');
+  grd.addColorStop(1, 'rgba(60,50,40,0.55)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(70,60,50,${0.05 + r() * 0.08})`;
+    g.fillRect(r() * W, H * (0.3 + r() * 0.3), 2 + r() * 3, H);
+  }
+  trainSkinTex = new THREE.CanvasTexture(c);
+  trainSkinTex.colorSpace = THREE.SRGBColorSpace;
+  trainSkinTex.wrapS = trainSkinTex.wrapT = THREE.RepeatWrapping;
+  trainSkinTex.anisotropy = 8;
+  return trainSkinTex;
+}
+
 const train: Builder = (g, p) => {
   const [l, h, w] = p.size ?? [28, 3.7, 3.2];
   const v = p.variant ?? 0;
-  const body = mat(v ? 0x7f868e : 0x9aa1a9);
-  const dark = mat(0x1a2228, { shiny: true });
   const carL = l / 2 - 0.4;
+  const skin = trainSkin().clone();
+  skin.repeat.set(carL / 3, 1);
+  skin.needsUpdate = true;
+  const body = new THREE.MeshStandardMaterial({
+    map: skin,
+    color: v ? 0xa8aeb4 : 0xffffff,
+    metalness: 0.65,
+    roughness: 0.38,
+  });
+  const glassDark = new THREE.MeshStandardMaterial({
+    color: 0x0d1418,
+    metalness: 0.2,
+    roughness: 0.06,
+    envMapIntensity: 1.4,
+  });
+  const rubber = mat(0x1a1c1f, { rough: 0.9 });
+  const frame = mat(0x8a9198, { shiny: true });
   for (const sx of [-1, 1]) {
     const car = group(g, (sx * l) / 4, 0.45, 0);
     box(car, carL, h - 0.6, w, body, 0, (h - 0.6) / 2 + 0.25, 0);
-    box(car, carL - 0.2, 0.3, w - 0.3, mat(0x6b7178), 0, h - 0.05, 0);
+    // rounded roof
+    const roof = cyl(car, w / 2, carL - 0.1, body, 0, h - 0.35, 0, 'x', 24);
+    roof.scale.set(0.3, 1, 1); // flatten the arc (local x is vertical after the 'x' axis rotation)
     for (let i = 0; i < 3; i++)
-      box(car, 1.6, 0.45, 1.4, mat(0x5d636a), -carL / 3 + (i * carL) / 3, h + 0.2, 0);
-    // window band + doors, both sides
+      box(car, 1.6, 0.4, 1.3, mat(0x5d636a, { rough: 0.6 }), -carL / 3 + (i * carL) / 3, h + 0.05, 0);
+    // windows, doors and stripes on both sides
     for (const s of [-1, 1]) {
-      box(car, carL - 1, 0.85, 0.04, dark, 0, 2.0, (s * w) / 2 + s * 0.01);
-      for (let d = -1; d <= 1; d++)
-        box(car, 1.3, 2.3, 0.05, mat(0x6e757c), d * (carL / 3), 1.4, (s * w) / 2 + s * 0.015);
-      box(car, carL, 0.12, 0.05, mat(0x3a5a8a), 0, 1.0, (s * w) / 2 + s * 0.02);
+      const zf = (s * w) / 2;
+      for (let k = -2; k <= 2; k++) {
+        if (k === -1 || k === 1) continue; // door positions
+        const wx = (k * carL) / 6;
+        box(car, carL / 6 - 0.3, 0.85, 0.03, glassDark, wx, 2.05, zf + s * 0.01);
+        box(car, carL / 6 - 0.2, 0.06, 0.05, rubber, wx, 2.5, zf + s * 0.012);
+        box(car, carL / 6 - 0.2, 0.06, 0.05, rubber, wx, 1.6, zf + s * 0.012);
+      }
+      for (const d of [-1, 1]) {
+        const dx = (d * carL) / 6;
+        box(car, 1.4, 2.4, 0.04, frame, dx, 1.45, zf + s * 0.012); // door leaves
+        box(car, 0.04, 2.4, 0.05, rubber, dx, 1.45, zf + s * 0.02); // centre seal
+        box(car, 0.5, 0.8, 0.02, glassDark, dx - 0.35, 2.0, zf + s * 0.035);
+        box(car, 0.5, 0.8, 0.02, glassDark, dx + 0.35, 2.0, zf + s * 0.035);
+      }
+      box(car, carL, 0.1, 0.05, mat(0x2f5fa8, { rough: 0.4 }), 0, 1.05, zf + s * 0.02);
+      box(car, carL, 0.04, 0.05, mat(0xd8312a, { rough: 0.4 }), 0, 0.92, zf + s * 0.02);
       if (v === 1 && s === 1) {
         const tag = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.6), basicTex(graffitiTexture(sx + 7), true));
-        tag.position.set(-2, 1.0, w / 2 + 0.04);
+        tag.position.set(-2, 1.0, w / 2 + 0.05);
         car.add(tag);
       }
     }
-    // bogies
-    for (const bx of [-carL / 3, carL / 3]) box(car, 2.2, 0.5, w - 0.6, mat(0x1d1f22), bx, -0.1, 0);
-    // front face with lights on the outer end
+    // bogies with wheels
+    for (const bx of [-carL / 3, carL / 3]) {
+      box(car, 2.4, 0.45, w - 0.7, mat(0x1d1f22, { rough: 0.7 }), bx, -0.05, 0);
+      for (const wx of [-0.75, 0.75])
+        for (const wz of [-1, 1])
+          cyl(car, 0.38, 0.12, mat(0x2a2c2f, { shiny: true }), bx + wx, -0.15, wz * (w / 2 - 0.45), 'z', 18);
+    }
+    // cab end: windscreen, headlights, coupler
     const fx = (sx * carL) / 2 + sx * 0.02;
-    box(car, 0.05, 1.1, w - 0.8, dark, fx, 2.0, 0);
-    for (const s of [-1, 1]) box(car, 0.06, 0.18, 0.35, emissive(0xfff3c4, 1.2), fx, 0.9, s * (w / 2 - 0.4));
+    box(car, 0.05, 1.1, w - 0.6, glassDark, fx, 2.0, 0);
+    box(car, 0.08, 0.1, w - 0.5, rubber, fx, 2.6, 0);
+    for (const s of [-1, 1]) box(car, 0.06, 0.18, 0.35, emissive(0xfff3c4, 1.4), fx, 0.9, s * (w / 2 - 0.4));
+    box(car, 0.5, 0.25, 0.35, mat(0x2a2c2f, { shiny: true }), fx + sx * 0.25, 0.3, 0);
   }
 };
 

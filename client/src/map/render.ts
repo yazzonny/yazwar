@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, MapMaterial } from '@yazwar/shared';
+import { leafCard, leafMaterial } from '../models/foliage';
 import { buildProp } from '../models/props';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { surfaceSet } from './textures';
@@ -99,6 +100,36 @@ export function buildMapView(
     disposables.push(merged);
   }
   void daySky;
+
+  // ---------------- scattered grass on soil/grass surfaces (one merged mesh) ----------------
+  if (quality !== 'low') {
+    const grassRoot = new THREE.Group();
+    const grassMat = leafMaterial('grass');
+    const grassMat2 = leafMaterial('grass', 0xd8e8a8);
+    let seed = 1234;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let count = 0;
+    const cap = quality === 'high' ? 4000 : 2200;
+    for (const b of map.boxes) {
+      const def = map.materials[b.mat];
+      if (!def || def.texture !== 'soil' || count >= cap) continue;
+      const w = b.max[0] - b.min[0];
+      const d = b.max[2] - b.min[2];
+      const n = Math.min(cap - count, Math.round(w * d * (b.mat === 'soilbed' ? 2.2 : 1.1)));
+      for (let i = 0; i < n; i++) {
+        const x = b.min[0] + 0.2 + rnd() * Math.max(0, w - 0.4);
+        const z = b.min[2] + 0.2 + rnd() * Math.max(0, d - 0.4);
+        const yaw = rnd() * Math.PI;
+        const h = 0.3 + rnd() * 0.35;
+        const m = i % 3 ? grassMat : grassMat2;
+        // two crossed cards per tuft so it has volume from every side
+        leafCard(grassRoot, m, 0.55, h, x, b.max[1], z, yaw, Math.PI / 2, 0);
+        leafCard(grassRoot, m, 0.55, h, x, b.max[1], z, yaw + Math.PI / 2, Math.PI / 2, 0);
+      }
+      count += n;
+    }
+    root.add(mergeByMaterial(grassRoot, false, disposables));
+  }
 
   // ---------------- props (merged per material) ----------------
   const propRoot = new THREE.Group();
