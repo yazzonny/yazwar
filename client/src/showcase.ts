@@ -87,29 +87,40 @@ saqrLabel.position.set(1.0, 2.25, 0);
 stage.add(saqrLabel);
 
 // Weapon rack in front of the characters
-const ids: WeaponModelId[] = ['raad', 'sahm', 'nasr', 'gnat', 'rumman', 'dabab', 'barq'];
-const rackMat = new THREE.MeshLambertMaterial({ color: 0x2c2f35 });
+const rows: WeaponModelId[][] = [
+  ['khanjar', 'sparrow', 'hornet', 'mamba', 'gnat', 'wasp', 'boar', 'rumman', 'barq', 'dabab'],
+  ['dhub', 'sahm', 'raad', 'nasr', 'heron', 'hurricane'],
+];
+const rackMat = new THREE.MeshStandardMaterial({ color: 0x2c2f35, roughness: 0.8 });
 const spinners: THREE.Object3D[] = [];
-ids.forEach((id, i) => {
-  const x = (i - (ids.length - 1) / 2) * 0.62;
-  const z = 1.25;
-  const ped = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.5), rackMat);
-  ped.position.set(x, 0.3, z);
-  ped.castShadow = ped.receiveShadow = true;
-  stage.add(ped);
-  const w = buildWeapon(id);
-  const holder = new THREE.Group();
-  holder.position.set(x, id === 'rumman' || id === 'dabab' || id === 'barq' ? 0.7 : 0.72, z);
-  const big = id === 'rumman' || id === 'dabab' || id === 'barq' ? 2.2 : id === 'nasr' ? 0.45 : 0.55;
-  w.scale.setScalar(big);
-  w.rotation.y = Math.PI / 2; // barrel pointing sideways
-  holder.add(w);
-  stage.add(holder);
-  spinners.push(holder);
-  const info = WEAPON_MODEL_INFO[id];
-  const l = label(`${info.ar}  ${info.en}`, info.kind, '#f0e2c4', 0.42);
-  l.position.set(x, 0.95, z + 0.1);
-  stage.add(l);
+const small = (id: WeaponModelId) => id === 'rumman' || id === 'dabab' || id === 'barq' || id === 'khanjar';
+rows.forEach((ids, row) => {
+  const spacing = row === 0 ? 0.5 : 0.72;
+  ids.forEach((id, i) => {
+    const x = (i - (ids.length - 1) / 2) * spacing;
+    const z = row === 0 ? 1.25 : 1.95;
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(spacing - 0.1, 0.6, 0.5), rackMat);
+    ped.position.set(x, 0.3, z);
+    ped.castShadow = ped.receiveShadow = true;
+    stage.add(ped);
+    const w = buildWeapon(id);
+    const holder = new THREE.Group();
+    holder.position.set(x, 0.72, z);
+    const big = small(id)
+      ? 2.0
+      : id === 'nasr' || id === 'heron' || id === 'hurricane' || id === 'boar'
+        ? 0.5
+        : 0.6;
+    w.scale.setScalar(big);
+    w.rotation.y = Math.PI / 2; // barrel pointing sideways
+    holder.add(w);
+    stage.add(holder);
+    spinners.push(holder);
+    const info = WEAPON_MODEL_INFO[id];
+    const l = label(`${info.ar}  ${info.en}`, info.kind, '#f0e2c4', 0.34);
+    l.position.set(x, 0.98, z + 0.1);
+    stage.add(l);
+  });
 });
 
 // Orbit controls (tiny, no dependency)

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CORE_TIME, GRENADES, type GrenadeId, type SnapshotMsg } from '@yazwar/shared';
 import type { Sound } from './audio';
 import type { Effects } from './effects';
-import { buildWeapon } from './models/weapons';
+import { buildWeapon, modelFor } from './models/weapons';
 import { box, mat } from './models/kit';
 
 /** World objects driven by the game state: the Core, grenades in flight, smoke clouds, explosions, flashes. */
@@ -14,6 +14,9 @@ export class WorldFx {
   private planted = false;
   private plantTimer = 0;
   private nades = new Map<number, { mesh: THREE.Object3D; target: THREE.Vector3 }>();
+  private items = new Map<number, { mesh: THREE.Object3D; w: string }>();
+  /** Ground weapons (for the pick-up hint). */
+  readonly groundItems: { id: number; w: string; x: number; y: number; z: number }[] = [];
   private smokes = new Map<number, { group: THREE.Group; born: number; left: number }>();
   private smokeTex: THREE.Texture;
   private flash = document.createElement('div');
@@ -55,6 +58,29 @@ export class WorldFx {
 
   /** Grenades and smokes from a snapshot. */
   ingest(msg: SnapshotMsg): void {
+    // weapons on the ground, lying on their side
+    const seenI = new Set<number>();
+    this.groundItems.length = 0;
+    for (const it of msg.items ?? []) {
+      seenI.add(it.id);
+      this.groundItems.push(it);
+      let e = this.items.get(it.id);
+      if (!e || e.w !== it.w) {
+        if (e) this.scene.remove(e.mesh);
+        const mesh = buildWeapon(modelFor(it.w));
+        mesh.rotation.set(0, (it.id * 2.399) % (Math.PI * 2), Math.PI / 2);
+        this.scene.add(mesh);
+        e = { mesh, w: it.w };
+        this.items.set(it.id, e);
+      }
+      e.mesh.position.set(it.x, it.y + 0.04, it.z);
+    }
+    for (const [id, e] of this.items) {
+      if (!seenI.has(id)) {
+        this.scene.remove(e.mesh);
+        this.items.delete(id);
+      }
+    }
     const seen = new Set<number>();
     for (const n of msg.nades ?? []) {
       seen.add(n.id);
@@ -192,6 +218,8 @@ export class WorldFx {
   }
 
   reset(): void {
+    for (const e of this.items.values()) this.scene.remove(e.mesh);
+    this.items.clear();
     for (const e of this.nades.values()) this.scene.remove(e.mesh);
     for (const e of this.smokes.values()) this.scene.remove(e.group);
     this.nades.clear();

@@ -232,6 +232,8 @@ export interface SnapshotMsg {
   game?: GameInfo;
   /** Grenades in flight. */
   nades?: { id: number; g: GrenadeId; x: number; y: number; z: number }[];
+  /** Weapons lying on the ground. */
+  items?: { id: number; w: WeaponId; x: number; y: number; z: number }[];
   /** Active smoke clouds (seconds left). */
   smokes?: { id: number; x: number; y: number; z: number; left: number }[];
 }

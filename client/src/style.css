@@ -1056,3 +1056,11 @@ body.in-match #info {
   content: '✓ ';
   color: #7cff6b;
 }
+
+#radar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  border-radius: 50%;
+  box-shadow: 0 4px 16px #000a;
+}

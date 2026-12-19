@@ -170,6 +170,25 @@ export class LobbyPanel {
       };
       act.appendChild(st);
     }
+    const settingsBtn = document.createElement('button');
+    settingsBtn.className = 'menu-btn';
+    settingsBtn.textContent = t('settings');
+    settingsBtn.onclick = (e) => {
+      e.stopPropagation();
+      void import('./menu').then(({ settingsForm }) => {
+        r.innerHTML = '';
+        r.appendChild(settingsForm(() => this.render(null, selfId, matchInfo)));
+      });
+    };
+    act.appendChild(settingsBtn);
+    const leave = document.createElement('button');
+    leave.className = 'menu-btn';
+    leave.textContent = getLang() === 'ar' ? 'مغادرة' : 'Leave';
+    leave.onclick = (e) => {
+      e.stopPropagation();
+      location.href = location.pathname;
+    };
+    act.appendChild(leave);
     const play = document.createElement('button');
     play.className = 'menu-btn';
     play.textContent = l.phase === 'lobby' ? t('warmup_hint') : t('click_to_play');

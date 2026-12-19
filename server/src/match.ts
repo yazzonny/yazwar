@@ -109,6 +109,7 @@ export class Match {
     this.winner = this.reason = this.mvp = undefined;
     this.core = Match.emptyCore();
     this.room.grenades.clear();
+    this.room.items.clear();
     const idx: Record<Team, number> = { saqr: 0, aqrab: 0 };
     for (const p of this.room.players.values()) {
       p.roundKills = 0;

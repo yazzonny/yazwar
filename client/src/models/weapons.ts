@@ -5,38 +5,28 @@ import { box, cyl, group, mat, mergeStatic } from './kit';
 /**
  * Low-poly weapon models built from primitives.
  * Convention: origin at the pistol grip, barrel points toward -Z, top is +Y. Units are metres.
- * Other weapons from the design doc are added in phase 5.
  */
 export type WeaponModelId =
-  'raad' | 'sahm' | 'nasr' | 'gnat' | 'sparrow' | 'khanjar' | 'rumman' | 'dabab' | 'barq';
+  | 'hornet'
+  | 'mamba'
+  | 'wasp'
+  | 'boar'
+  | 'dhub'
+  | 'heron'
+  | 'hurricane'
+  | 'raad'
+  | 'sahm'
+  | 'nasr'
+  | 'gnat'
+  | 'sparrow'
+  | 'khanjar'
+  | 'rumman'
+  | 'dabab'
+  | 'barq';
 
-/** Model used for each gameplay weapon (some share a model until phase 5 adds their own). */
+/** Model used for each gameplay weapon (the decoy grenade looks like a flash). */
 export function modelFor(id: WeaponId): WeaponModelId {
-  switch (id) {
-    case 'khanjar':
-      return 'khanjar';
-    case 'sparrow':
-    case 'hornet':
-    case 'mamba':
-      return 'sparrow';
-    case 'gnat':
-    case 'wasp':
-      return 'gnat';
-    case 'sahm':
-      return 'sahm';
-    case 'nasr':
-    case 'heron':
-      return 'nasr';
-    case 'rumman':
-      return 'rumman';
-    case 'barq':
-    case 'wahm':
-      return 'barq';
-    case 'dabab':
-      return 'dabab';
-    default:
-      return 'raad';
-  }
+  return id === 'wahm' ? 'barq' : (id as WeaponModelId);
 }
 
 /** Muzzle tip in model space, for flashes and tracers. */
@@ -46,6 +36,13 @@ export const MUZZLE: Partial<Record<WeaponModelId, [number, number, number]>> = 
   nasr: [0, 0.06, -1.1],
   gnat: [0, 0.04, -0.29],
   sparrow: [0, 0.045, -0.2],
+  hornet: [0, 0.05, -0.21],
+  mamba: [0, 0.065, -0.29],
+  wasp: [0, 0.045, -0.46],
+  boar: [0, 0.06, -0.93],
+  dhub: [0, 0.04, -0.66],
+  heron: [0, 0.05, -1.04],
+  hurricane: [0, 0.05, -0.88],
 };
 
 export const WEAPON_MODEL_INFO: Record<WeaponModelId, { en: string; ar: string; kind: string }> = {
@@ -54,6 +51,13 @@ export const WEAPON_MODEL_INFO: Record<WeaponModelId, { en: string; ar: string; 
   nasr: { en: 'Nasr', ar: 'نسر', kind: 'Sniper' },
   gnat: { en: 'Gnat', ar: 'نات', kind: 'SMG' },
   sparrow: { en: 'Sparrow', ar: 'عصفور', kind: 'Pistol' },
+  hornet: { en: 'Hornet', ar: 'هورنت', kind: 'Machine pistol' },
+  mamba: { en: 'Mamba', ar: 'مامبا', kind: 'Heavy revolver' },
+  wasp: { en: 'Wasp', ar: 'واسب', kind: 'SMG' },
+  boar: { en: 'Boar', ar: 'بور', kind: 'Pump shotgun' },
+  dhub: { en: 'Dhub', ar: 'ذئب', kind: 'Rifle' },
+  heron: { en: 'Heron', ar: 'هيرون', kind: 'Semi-auto sniper' },
+  hurricane: { en: 'Hurricane', ar: 'إعصار', kind: 'LMG' },
   khanjar: { en: 'Khanjar', ar: 'خنجر', kind: 'Knife' },
   rumman: { en: 'Rumman', ar: 'رمّان', kind: 'Frag grenade' },
   dabab: { en: 'Dabab', ar: 'ضباب', kind: 'Smoke grenade' },
@@ -83,6 +87,27 @@ export function buildWeapon(id: WeaponModelId): THREE.Group {
       break;
     case 'sparrow':
       buildSparrow(g);
+      break;
+    case 'hornet':
+      buildHornet(g);
+      break;
+    case 'mamba':
+      buildMamba(g);
+      break;
+    case 'wasp':
+      buildWasp(g);
+      break;
+    case 'boar':
+      buildBoar(g);
+      break;
+    case 'dhub':
+      buildDhub(g);
+      break;
+    case 'heron':
+      buildHeron(g);
+      break;
+    case 'hurricane':
+      buildHurricane(g);
       break;
     case 'khanjar':
       buildKhanjar(g);
@@ -205,6 +230,117 @@ function buildSparrow(g: THREE.Group): void {
   box(g, 0.008, 0.035, 0.04, DARK, 0, -0.005, -0.04); // trigger guard
   box(g, 0.008, 0.012, 0.012, DARK, 0, 0.068, -0.15); // front sight
   box(g, 0.022, 0.012, 0.012, DARK, 0, 0.068, 0.01); // rear sight
+}
+
+/** Hornet: compact machine pistol with a long magazine and a folding brace. */
+function buildHornet(g: THREE.Group): void {
+  const poly = mat(0x2a2b2e);
+  const tan = mat(0x9b8358);
+  box(g, 0.034, 0.045, 0.2, poly, 0, 0.05, -0.08); // slide/upper
+  box(g, 0.032, 0.03, 0.17, tan, 0, 0.018, -0.06); // frame
+  cyl(g, 0.008, 0.04, STEEL, 0, 0.05, -0.2);
+  box(g, 0.03, 0.11, 0.045, poly, 0, -0.045, 0.0, 0.2); // grip
+  box(g, 0.026, 0.12, 0.034, mat(0x1d1e20), 0, -0.15, 0.02, 0.2); // long magazine below the grip
+  box(g, 0.02, 0.05, 0.03, tan, 0, -0.005, -0.15); // front hand stop
+  box(g, 0.012, 0.03, 0.14, DARK, 0.022, 0.02, 0.09); // folded brace
+}
+
+/** Mamba: heavy revolver with a big cylinder and a ribbed barrel. */
+function buildMamba(g: THREE.Group): void {
+  const chrome = mat(0xb8bcc2, { shiny: true });
+  const dark = mat(0x2c2d30, { shiny: true });
+  box(g, 0.03, 0.06, 0.12, chrome, 0, 0.04, -0.04); // frame
+  cyl(g, 0.032, 0.06, dark, 0, 0.045, -0.06, 'z', 10); // cylinder
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    cyl(g, 0.006, 0.062, DARK, Math.sin(a) * 0.022, 0.045 + Math.cos(a) * 0.022, -0.06);
+  }
+  cyl(g, 0.012, 0.18, chrome, 0, 0.065, -0.19); // barrel
+  box(g, 0.012, 0.02, 0.18, chrome, 0, 0.082, -0.19); // top rib
+  box(g, 0.01, 0.015, 0.012, DARK, 0, 0.098, -0.27); // front sight
+  box(g, 0.034, 0.1, 0.05, WOOD_DARK, 0, -0.035, 0.03, 0.35); // wooden grip
+  box(g, 0.012, 0.03, 0.03, DARK, 0, 0.09, 0.02); // hammer
+  box(g, 0.008, 0.03, 0.035, DARK, 0, 0.0, -0.02); // trigger guard
+}
+
+/** Wasp: boxy controllable SMG with a vented shroud and a green accent stripe. */
+function buildWasp(g: THREE.Group): void {
+  const body = mat(0x2b2d2f);
+  box(g, 0.055, 0.08, 0.3, body, 0, 0.04, -0.12); // receiver
+  box(g, 0.058, 0.012, 0.3, mat(0x4d7a3a), 0, 0.075, -0.12); // accent stripe
+  box(g, 0.05, 0.05, 0.16, body, 0, 0.045, -0.33); // shroud
+  for (let i = 0; i < 4; i++) box(g, 0.052, 0.012, 0.02, DARK, 0, 0.045, -0.27 - i * 0.035); // vents
+  cyl(g, 0.01, 0.05, STEEL, 0, 0.045, -0.43);
+  box(g, 0.026, 0.014, 0.24, DARK, 0, 0.092, -0.1); // top rail
+  box(g, 0.034, 0.1, 0.045, body, 0, -0.06, 0.0, 0.25); // grip
+  box(g, 0.03, 0.18, 0.04, mat(0x1e1f21), 0, -0.1, -0.13, 0.1); // long straight magazine
+  box(g, 0.045, 0.07, 0.18, body, 0, 0.03, 0.12); // stock
+  box(g, 0.05, 0.1, 0.03, mat(0x1d1e20), 0, 0.02, 0.22); // butt pad
+}
+
+/** Boar: pump shotgun — long barrel, tube magazine, ribbed pump, wooden stock. */
+function buildBoar(g: THREE.Group): void {
+  box(g, 0.05, 0.07, 0.24, mat(0x2a2c2f), 0, 0.03, -0.06); // receiver
+  cyl(g, 0.014, 0.72, STEEL, 0, 0.06, -0.56); // barrel
+  cyl(g, 0.012, 0.6, mat(0x2f3134), 0, 0.03, -0.5); // tube magazine
+  box(g, 0.06, 0.05, 0.18, WOOD, 0, 0.03, -0.42); // pump
+  for (let i = 0; i < 5; i++) box(g, 0.062, 0.006, 0.012, WOOD_DARK, 0, 0.03, -0.35 - i * 0.03); // pump ribs
+  box(g, 0.012, 0.012, 0.012, mat(0xd0b060, { shiny: true }), 0, 0.075, -0.9); // bead sight
+  box(g, 0.045, 0.09, 0.3, WOOD, 0, -0.0, 0.22, -0.18); // stock
+  box(g, 0.05, 0.12, 0.03, mat(0x1d1e20), 0, -0.04, 0.37, -0.18); // recoil pad
+  box(g, 0.036, 0.09, 0.045, WOOD_DARK, 0, -0.05, 0.05, 0.3); // grip
+  box(g, 0.01, 0.04, 0.06, DARK, 0, -0.01, -0.02); // trigger guard
+}
+
+/** Dhub: cheap rifle — stamped receiver, skeleton stock, wooden handguard, short barrel. */
+function buildDhub(g: THREE.Group): void {
+  const metal = mat(0x3d3f42);
+  box(g, 0.055, 0.075, 0.3, metal, 0, 0.035, -0.06); // receiver
+  box(g, 0.06, 0.055, 0.18, WOOD, 0, 0.025, -0.3); // handguard
+  cyl(g, 0.011, 0.26, STEEL, 0, 0.04, -0.52); // barrel
+  box(g, 0.012, 0.05, 0.015, DARK, 0, 0.075, -0.58); // front post
+  box(g, 0.035, 0.1, 0.045, mat(0x2a2b2e), 0, -0.06, 0.03, 0.3); // grip
+  box(g, 0.035, 0.15, 0.065, mat(0x2a2b2e), 0, -0.1, -0.12, -0.25); // magazine
+  // skeleton stock: two rods and a butt plate
+  box(g, 0.012, 0.012, 0.25, DARK, 0.016, 0.05, 0.2);
+  box(g, 0.012, 0.012, 0.25, DARK, 0.016, -0.0, 0.2, 0.1);
+  box(g, 0.03, 0.09, 0.02, DARK, 0, 0.02, 0.33);
+}
+
+/** Heron: semi-auto sniper — tan, box magazine, large scope, bipod. */
+function buildHeron(g: THREE.Group): void {
+  const tan = mat(0x9b8a62);
+  box(g, 0.06, 0.08, 0.36, tan, 0, 0.03, -0.08); // receiver
+  box(g, 0.065, 0.07, 0.3, tan, 0, 0.03, -0.42); // handguard
+  cyl(g, 0.014, 0.42, STEEL, 0, 0.05, -0.78); // barrel
+  box(g, 0.035, 0.035, 0.07, DARK, 0, 0.05, -1.0); // muzzle brake
+  const scope = mat(0x1f2022);
+  cyl(g, 0.024, 0.36, scope, 0, 0.15, -0.08, 'z', 12);
+  cyl(g, 0.036, 0.09, scope, 0, 0.15, -0.3, 'z', 12, 0.026);
+  cyl(g, 0.03, 0.06, scope, 0, 0.15, 0.13, 'z', 12);
+  box(g, 0.022, 0.06, 0.022, DARK, 0, 0.1, -0.18);
+  box(g, 0.022, 0.06, 0.022, DARK, 0, 0.1, 0.02);
+  box(g, 0.05, 0.12, 0.08, mat(0x2a2b2e), 0, -0.07, -0.08); // box magazine
+  box(g, 0.04, 0.11, 0.05, tan, 0, -0.07, 0.1, 0.3); // grip
+  box(g, 0.055, 0.15, 0.28, tan, 0, -0.01, 0.3); // stock
+  box(g, 0.012, 0.012, 0.24, DARK, 0.03, -0.04, -0.55); // folded bipod
+  box(g, 0.012, 0.012, 0.24, DARK, -0.03, -0.04, -0.55);
+}
+
+/** Hurricane: light machine gun — ammo box, carry handle, heavy finned barrel, bipod. */
+function buildHurricane(g: THREE.Group): void {
+  const body = mat(0x35373a);
+  box(g, 0.07, 0.1, 0.42, body, 0, 0.04, -0.08); // receiver
+  box(g, 0.075, 0.04, 0.22, mat(0x2a2b2e), 0, 0.105, -0.05); // feed cover
+  cyl(g, 0.02, 0.55, STEEL, 0, 0.05, -0.6); // heavy barrel
+  for (let i = 0; i < 6; i++) cyl(g, 0.028, 0.012, DARK, 0, 0.05, -0.36 - i * 0.04); // cooling fins
+  box(g, 0.012, 0.05, 0.12, DARK, 0, 0.16, -0.2); // carry handle post
+  box(g, 0.03, 0.015, 0.14, DARK, 0, 0.19, -0.2); // carry handle
+  box(g, 0.09, 0.12, 0.13, mat(0x4f5534), -0.075, -0.04, -0.06); // ammo box (side)
+  box(g, 0.04, 0.11, 0.05, body, 0, -0.07, 0.12, 0.3); // grip
+  box(g, 0.06, 0.12, 0.26, body, 0, 0.02, 0.32); // stock
+  box(g, 0.015, 0.2, 0.015, DARK, 0.03, -0.07, -0.72, 0.3); // bipod legs
+  box(g, 0.015, 0.2, 0.015, DARK, -0.03, -0.07, -0.72, 0.3);
 }
 
 /** Khanjar: curved dagger with a dark grip and brass guard. */

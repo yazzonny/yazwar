@@ -226,3 +226,29 @@ describe('grenades', () => {
     expect(room.grenades.smokes.length).toBe(1);
   });
 });
+
+describe('ground weapons', () => {
+  it('G drops the held gun, walking over it picks it up again, dying drops the best gun', () => {
+    const { room, atk, def, step } = setup();
+    room.startMatch();
+    atk.money = 5000;
+    room.buy(atk, 'raad');
+    step(BUY_TIME + 0.1);
+    room.teleport(atk, 0, 0.5, -30, 0);
+    room.teleport(def, 6, 0.5, -30, 0);
+    step(0.3);
+    room.items.input(atk, Btn.Drop);
+    room.items.input(atk, 0);
+    expect(atk.weapons.primary).toBeNull();
+    expect(room.items.items.length).toBe(1);
+    step(2); // lands, cooldown passes
+    const it = room.items.items[0];
+    room.teleport(atk, it.x, it.y + 0.3, it.z, 0);
+    step(0.3);
+    expect(atk.weapons.primary?.id).toBe('raad');
+    expect(room.items.items.length).toBe(0);
+    room.damage(def, atk, 'sparrow', 200, 0, 'chest', false);
+    expect(room.items.items.length).toBe(1);
+    expect(room.items.items[0].weapon.id).toBe('raad');
+  });
+});

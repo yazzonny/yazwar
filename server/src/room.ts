@@ -2,6 +2,7 @@ import type { WebSocket } from 'ws';
 import { randomBytes } from 'node:crypto';
 import { Match } from './match.js';
 import { Grenades } from './grenades.js';
+import { GroundItems } from './items.js';
 import { BOT_NAMES, BotAI } from './bots.js';
 import {
   Btn,
@@ -154,6 +155,7 @@ export class Room {
   phase: 'lobby' | 'match' = 'lobby';
   match: Match | null = null;
   readonly grenades = new Grenades(this);
+  readonly items = new GroundItems(this);
   readonly botAI = new BotAI(this);
   private autoStartAt = 0;
   private botNameIdx = 0;
@@ -669,6 +671,7 @@ export class Room {
     }
     this.match?.tick();
     this.grenades.update(dt);
+    this.items.update(dt);
     for (const p of this.players.values()) {
       if (!this.match && !p.alive && now >= p.respawnAt) this.respawn(p);
       if (p.dummy) this.botInputs(p, dt);
@@ -702,7 +705,7 @@ export class Room {
     let c = pitch === cmd.pitch ? cmd : { ...cmd, pitch };
     if (this.match?.frozen()) c = { ...c, buttons: c.buttons & FROZEN_BUTTONS };
     p.lastButtons = c.buttons;
-    if (c.buttons & Btn.Drop && this.match?.core.carrier === p.id) this.match.drop(p);
+    this.items.input(p, c.buttons);
     stepMovement(p.move, c, INPUT_DT, this.world, weaponSpeedMul(p.weapons));
     p.yaw = c.yaw;
     p.pitch = pitch;
@@ -871,6 +874,7 @@ export class Room {
       victim.deaths++;
       if (attacker !== victim && attacker.team !== victim.team) attacker.kills++;
       victim.queue.length = 0;
+      this.items.dropOnDeath(victim);
       this.match?.onKill(attacker, victim, weapon);
       this.broadcast({
         t: 'kill',
@@ -911,10 +915,11 @@ export class Room {
       });
     }
     const gs = this.grenades.snapshot();
+    const its = this.items.snapshot();
     const extra =
-      gs.nades.length || gs.smokes.length
+      (gs.nades.length || gs.smokes.length
         ? `,"nades":${JSON.stringify(gs.nades)},"smokes":${JSON.stringify(gs.smokes)}`
-        : '';
+        : '') + (its.length ? `,"items":${JSON.stringify(its)}` : '');
     const head = `{"t":"snap","tick":${this.tick},"time":${this.now()},"players":${JSON.stringify(players)}${extra}`;
     const now = this.now();
     const game = this.match

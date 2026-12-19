@@ -52,6 +52,7 @@ import { Chat } from './ui/chat';
 import { getLang, t } from './ui/i18n';
 import { LobbyPanel } from './ui/lobby';
 import type { JoinOptions } from './ui/menu';
+import { Radar } from './ui/radar';
 import { RoundHud } from './ui/round';
 import { Scoreboard } from './ui/scoreboard';
 import { onSettings, settings, type Settings } from './ui/settings';
@@ -112,6 +113,7 @@ const hud = new Hud();
 const fx = new WorldFx(scene, sound, effects);
 const ambience = new Ambience(sound);
 const roundHud = new RoundHud();
+const radar = new Radar();
 const scoreboard = new Scoreboard();
 const buyMenu = new BuyMenu((m) => {
   sound.click();
@@ -259,6 +261,7 @@ function loadMap(id: string): void {
     getLang() === 'ar' ? `${map.nameAr} · ${map.nameEn}` : `${map.nameEn} · ${map.nameAr}`;
   post.setBloom(map.theme.sky === 'day' ? 0.22 : 0.45);
   ambience.setMap(map.id);
+  radar.setMap(map);
   fx.reset();
 }
 
@@ -696,7 +699,16 @@ function inZone(z: MapZone): boolean {
 
 /** One-line hint under the crosshair. */
 function currentHint(): string {
-  if (!game || !alive || !map) return '';
+  if (!alive || !map) return '';
+  const near = fx.groundItems.find(
+    (it) => Math.hypot(it.x - self.x, it.z - self.z) < 1.8 && Math.abs(it.y - self.y) < 1.6,
+  );
+  if (near) {
+    const d = (WEAPONS as Record<string, { nameAr: string; nameEn: string }>)[near.w];
+    const nm = d ? (getLang() === 'ar' ? d.nameAr : d.nameEn) : near.w;
+    return getLang() === 'ar' ? `E لالتقاط ${nm}` : `E to pick up ${nm}`;
+  }
+  if (!game) return '';
   if (game.phase === 'buy') return t('buy_time');
   if (hasCore && game.phase === 'live') {
     if (inZone(map.sites.A) || inZone(map.sites.B))
@@ -869,6 +881,20 @@ function frame(now: number): void {
     : '';
   hud.setDeath(!alive && !spectating, killedBy, respawnIn);
   roundHud.update(game, money, selfTeam, hasCore, specName || currentHint());
+  const mates = [...remotes.all()]
+    .filter((r) => r.team === selfTeam)
+    .map((r) => ({ x: r.group.position.x, z: r.group.position.z, alive: r.alive }));
+  const cp = game?.core.pos;
+  const radarSelf = spectating
+    ? { x: spectating.group.position.x, z: spectating.group.position.z, yaw: spectating.group.rotation.y }
+    : { x: self.x, z: self.z, yaw: input.yaw };
+  radar.draw(
+    radarSelf,
+    selfTeam,
+    mates,
+    cp ? { x: cp[0], z: cp[2], planted: game?.core.status === 'planted' } : null,
+    !!game,
+  );
   hud.update(dt);
 
   remotes.update(dt);
