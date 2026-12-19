@@ -2,9 +2,19 @@
 
 export type Vec3 = [number, number, number];
 
-/** Procedural surface pattern generated on the client (no image files). */
+/** Surface pattern: a photo texture set on medium/high quality, procedural on low (see client textures.ts). */
 export type SurfaceTexture =
-  'tiles' | 'bigtiles' | 'brick' | 'concrete' | 'metal' | 'grate' | 'planks' | 'panel' | 'stripes' | 'soil';
+  | 'tiles'
+  | 'bigtiles'
+  | 'brick'
+  | 'concrete'
+  | 'plaster'
+  | 'metal'
+  | 'grate'
+  | 'planks'
+  | 'panel'
+  | 'stripes'
+  | 'soil';
 
 export interface MapMaterial {
   color: number;

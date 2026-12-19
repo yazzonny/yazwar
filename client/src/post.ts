@@ -97,6 +97,9 @@ export class Post {
     });
     composer.addPass(gtao);
     this.gtao = gtao;
+    // Guard: one invalid or extreme pixel (e.g. a tiny highlight overflowing half-float) would be
+    // smeared over the whole screen by the bloom blur and turn the frame black.
+    composer.addPass(new ShaderPass(SanitizeShader));
     const bloom = new UnrealBloomPass(size, 0.28, 0.5, 0.92);
     composer.addPass(bloom);
     this.bloom = bloom;
@@ -140,6 +143,24 @@ export class Post {
  * Film-style colour grade in display space: gentle S-curve contrast, a touch more saturation,
  * cool shadows / warm highlights, soft vignette and very fine animated grain.
  */
+const SanitizeShader = {
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      // NaN fails every comparison; huge values are clamped to a bright but finite HDR level
+      bvec4 bad = bvec4(!(c.r == c.r) || c.r > 6.0e4, !(c.g == c.g) || c.g > 6.0e4, !(c.b == c.b) || c.b > 6.0e4, false);
+      c.rgb = mix(c.rgb, vec3(0.0), vec3(bad.rgb));
+      c.rgb = min(c.rgb, vec3(64.0));
+      gl_FragColor = c;
+    }`,
+};
+
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -183,7 +204,11 @@ const _v2 = new THREE.Vector3();
  * the sun's screen position, so beams appear through the greenhouse ribs, glass frames and foliage.
  */
 const SunShaftsShader = {
-  uniforms: { tDiffuse: { value: null }, sunPos: { value: new THREE.Vector2(0.5, 0.5) }, strength: { value: 1 } },
+  uniforms: {
+    tDiffuse: { value: null },
+    sunPos: { value: new THREE.Vector2(0.5, 0.5) },
+    strength: { value: 1 },
+  },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform vec2 sunPos; uniform float strength; varying vec2 vUv;

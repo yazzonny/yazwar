@@ -32,6 +32,7 @@ const PARAMS: Record<SurfaceTexture, SurfaceParams> = {
   bigtiles: { grain: 0.06, grime: 0.16, normal: 1.6, roughness: 0.72, metalness: 0 },
   brick: { grain: 0.1, grime: 0.18, normal: 2.4, roughness: 0.9, metalness: 0 },
   concrete: { grain: 0.08, grime: 0.22, normal: 1.1, roughness: 0.92, metalness: 0 },
+  plaster: { grain: 0.08, grime: 0.22, normal: 1.1, roughness: 0.92, metalness: 0 },
   metal: { grain: 0.03, grime: 0.06, normal: 0.7, roughness: 0.42, metalness: 0.75 },
   grate: { grain: 0.03, grime: 0.06, normal: 2.6, roughness: 0.5, metalness: 0.8 },
   planks: { grain: 0.06, grime: 0.15, normal: 1.4, roughness: 0.78, metalness: 0 },
@@ -136,6 +137,9 @@ const painters: Record<SurfaceTexture, (g: CanvasRenderingContext2D, r: () => nu
       }
     }
     speckle(g, r, 250, 0.55, 0.85);
+  },
+  plaster(g, r) {
+    painters.concrete(g, r);
   },
   concrete(g, r) {
     g.fillStyle = shade(0.85);
@@ -272,11 +276,55 @@ function makeTex(c: HTMLCanvasElement, srgb: boolean, anisotropy: number): THREE
   return t;
 }
 
-/** Albedo + normal + roughness for a surface kind. `res` is the pixel size (256 low, 512 otherwise). */
+/**
+ * Photo texture sets (generated with Canva, processed by scripts/process-texture.py into a greyscale
+ * albedo, normal and roughness map under /tex). The value is how many photo repeats fit in one of the
+ * procedural repeats, so bricks and tiles keep the size the maps were designed with.
+ */
+export const PHOTO_SETS: Partial<Record<SurfaceTexture, number>> = {
+  brick: 0.76,
+  bigtiles: 0.67,
+  tiles: 0.5,
+  concrete: 0.5,
+  plaster: 0.5,
+  planks: 0.5,
+  metal: 1,
+};
+
+const loader = new THREE.TextureLoader();
+
+function photoTex(url: string, srgb: boolean, anisotropy: number, repeat: number): THREE.Texture {
+  const t = loader.load(url);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = anisotropy;
+  return t;
+}
+
+/**
+ * Albedo + normal + roughness for a surface kind. `res` is the pixel size (256 low, 512 otherwise).
+ * From res 512 up, kinds in PHOTO_SETS use the photo textures; low quality stays procedural (no download).
+ */
 export function surfaceSet(kind: SurfaceTexture, anisotropy: number, res = 512): SurfaceSet {
   const key = `${kind}|${res}`;
   const hit = cache.get(key);
   if (hit) return hit;
+  const photo = PHOTO_SETS[kind];
+  if (photo && res >= 512) {
+    const P = PARAMS[kind];
+    const base = `${import.meta.env.BASE_URL}tex/${kind}`;
+    const set: SurfaceSet = {
+      map: photoTex(`${base}_c.jpg`, true, anisotropy, photo),
+      normalMap: photoTex(`${base}_n.jpg`, false, anisotropy, photo),
+      roughnessMap: photoTex(`${base}_r.jpg`, false, anisotropy, photo),
+      normalScale: 1,
+      roughness: P.roughness / 0.55,
+      metalness: P.metalness,
+    };
+    cache.set(key, set);
+    return set;
+  }
   const P = PARAMS[kind];
   const r = rng(kind.length * 7919 + kind.charCodeAt(0));
 
