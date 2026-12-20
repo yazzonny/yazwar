@@ -1,6 +1,6 @@
 import { MAP_IDS, getMap } from '@yazwar/shared';
 import { CROSS_COLORS, CROSS_PRESETS, DEFAULT_CROSS, applyCrosshair, crosshairMarkup } from './crosshair';
-import { getLang, setLang, t, type Lang } from './i18n';
+import { t } from './i18n';
 import {
   COLORS,
   DEFAULT_KEYS,
@@ -57,7 +57,7 @@ export function showMenu(prefill?: Partial<JoinOptions>): Promise<JoinOptions> {
       }
       const card = el('div', 'menu-card');
       root.appendChild(card);
-      card.appendChild(el('h1', 'menu-title', `يازوار <span>YAZWAR</span>`));
+      card.appendChild(el('h1', 'menu-title', `YAZWAR`));
       if (err) card.appendChild(el('div', 'menu-error', err));
 
       if (view === 'main') {
@@ -74,16 +74,6 @@ export function showMenu(prefill?: Partial<JoinOptions>): Promise<JoinOptions> {
         btn(t('settings'), () => render('settings'));
         btn(t('how_to_play'), () => render('how'));
         card.appendChild(grid);
-        const langRow = el('div', 'menu-lang');
-        for (const l of ['ar', 'en'] as Lang[]) {
-          const b = el('button', `chip ${getLang() === l ? 'on' : ''}`, l === 'ar' ? 'العربية' : 'English');
-          b.onclick = () => {
-            setLang(l);
-            render('main');
-          };
-          langRow.appendChild(b);
-        }
-        card.appendChild(langRow);
       }
 
       if (view === 'create' || view === 'practice') {
@@ -97,7 +87,7 @@ export function showMenu(prefill?: Partial<JoinOptions>): Promise<JoinOptions> {
           const c = el(
             'button',
             `map-card ${id === chosen ? 'on' : ''}`,
-            `<b>${getLang() === 'ar' ? m.nameAr : m.nameEn}</b><small>${getLang() === 'ar' ? m.nameEn : m.nameAr}</small><span>${m.descAr}</span>`,
+            `<b>${m.nameEn}</b><span>${m.desc}</span>`,
           );
           c.dataset.map = id;
           c.onclick = () => {
@@ -385,7 +375,7 @@ function crosshairEditor(s: Settings): HTMLElement {
 
   const presets = el('div', 'chips xh-presets');
   for (const p of CROSS_PRESETS) {
-    const b = el('button', 'chip', getLang() === 'ar' ? p.ar : p.en);
+    const b = el('button', 'chip', p.en);
     b.onclick = (e) => {
       e.preventDefault();
       s.cross = { ...DEFAULT_CROSS, ...p.c };

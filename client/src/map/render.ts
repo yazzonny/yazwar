@@ -88,7 +88,8 @@ export function buildMapView(
     const hs = h > 1.2 ? Math.min(8, Math.ceil(h / 0.6)) : 1;
     // small and low pieces (crates, steps, ledges, low walls, frames) get chamfered edges that catch light
     const minDim = Math.min(w, h, d);
-    const bevel = quality !== 'low' && minDim >= 0.04 && (h <= 1.6 || Math.min(w, d) <= 0.6) && Math.max(w, d) < 40;
+    const bevel =
+      quality !== 'low' && minDim >= 0.04 && (h <= 1.6 || Math.min(w, d) <= 0.6) && Math.max(w, d) < 40;
     let g: THREE.BufferGeometry = bevel
       ? new RoundedBoxGeometry(w, h, d, 2, Math.min(0.035, Math.max(0.008, minDim * 0.12)))
       : new THREE.BoxGeometry(w, h, d, 1, hs, 1);

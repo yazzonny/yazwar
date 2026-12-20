@@ -46,23 +46,23 @@ export const MUZZLE: Partial<Record<WeaponModelId, [number, number, number]>> = 
   hurricane: [0, 0.05, -0.88],
 };
 
-export const WEAPON_MODEL_INFO: Record<WeaponModelId, { en: string; ar: string; kind: string }> = {
-  raad: { en: 'Raad', ar: 'رعد', kind: 'Rifle' },
-  sahm: { en: 'Sahm', ar: 'سهم', kind: 'Rifle' },
-  nasr: { en: 'Nasr', ar: 'نسر', kind: 'Sniper' },
-  gnat: { en: 'Gnat', ar: 'نات', kind: 'SMG' },
-  sparrow: { en: 'Sparrow', ar: 'عصفور', kind: 'Pistol' },
-  hornet: { en: 'Hornet', ar: 'هورنت', kind: 'Machine pistol' },
-  mamba: { en: 'Mamba', ar: 'مامبا', kind: 'Heavy revolver' },
-  wasp: { en: 'Wasp', ar: 'واسب', kind: 'SMG' },
-  boar: { en: 'Boar', ar: 'بور', kind: 'Pump shotgun' },
-  dhub: { en: 'Dhub', ar: 'ذئب', kind: 'Rifle' },
-  heron: { en: 'Heron', ar: 'هيرون', kind: 'Semi-auto sniper' },
-  hurricane: { en: 'Hurricane', ar: 'إعصار', kind: 'LMG' },
-  khanjar: { en: 'Khanjar', ar: 'خنجر', kind: 'Knife' },
-  rumman: { en: 'Rumman', ar: 'رمّان', kind: 'Frag grenade' },
-  dabab: { en: 'Dabab', ar: 'ضباب', kind: 'Smoke grenade' },
-  barq: { en: 'Barq', ar: 'برق', kind: 'Flash grenade' },
+export const WEAPON_MODEL_INFO: Record<WeaponModelId, { en: string; kind: string }> = {
+  raad: { en: 'Raad', kind: 'Rifle' },
+  sahm: { en: 'Sahm', kind: 'Rifle' },
+  nasr: { en: 'Nasr', kind: 'Sniper' },
+  gnat: { en: 'Gnat', kind: 'SMG' },
+  sparrow: { en: 'Sparrow', kind: 'Pistol' },
+  hornet: { en: 'Hornet', kind: 'Machine pistol' },
+  mamba: { en: 'Mamba', kind: 'Heavy revolver' },
+  wasp: { en: 'Wasp', kind: 'SMG' },
+  boar: { en: 'Boar', kind: 'Pump shotgun' },
+  dhub: { en: 'Dhub', kind: 'Rifle' },
+  heron: { en: 'Heron', kind: 'Semi-auto sniper' },
+  hurricane: { en: 'Hurricane', kind: 'LMG' },
+  khanjar: { en: 'Khanjar', kind: 'Knife' },
+  rumman: { en: 'Rumman', kind: 'Frag grenade' },
+  dabab: { en: 'Dabab', kind: 'Smoke grenade' },
+  barq: { en: 'Barq', kind: 'Flash grenade' },
 };
 
 const STEEL = 0x34363b;

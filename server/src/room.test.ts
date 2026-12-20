@@ -103,3 +103,37 @@ describe('room combat', () => {
     void INPUT_DT;
   });
 });
+
+describe('bot difficulty', () => {
+  it('host can set easy/normal/hard; skill ranges follow and bad values are ignored', async () => {
+    const { parseClientMsg } = await import('@yazwar/shared');
+    const { rollSkill } = await import('./bots.js');
+    const room = new Room('T', { map: 'greenhouse' }, () => {});
+    const host = (room.join(fakeSocket().ws, 'host', 0) as { player: ReturnType<Room['addPlayer']> }).player!;
+    const bot = room.addBot('aqrab')!;
+    expect(room.lobbyMsg().bots).toBe('normal');
+    room.handle(host, parseClientMsg({ t: 'settings', bots: 'hard' })!);
+    expect(room.lobbyMsg().bots).toBe('hard');
+    expect(room.botAI.brain(bot).skill).toBeGreaterThanOrEqual(0.82);
+    room.handle(host, parseClientMsg({ t: 'settings', bots: 'easy' })!);
+    expect(room.botAI.brain(bot).skill).toBeLessThanOrEqual(0.28);
+    // unknown level is dropped by the decoder
+    room.handle(host, parseClientMsg({ t: 'settings', bots: 'godlike' })!);
+    expect(room.lobbyMsg().bots).toBe('easy');
+    for (let i = 0; i < 50; i++) {
+      const s = rollSkill('normal');
+      expect(s).toBeGreaterThanOrEqual(0.35);
+      expect(s).toBeLessThanOrEqual(0.75);
+    }
+  });
+
+  it('only the host can change it', async () => {
+    const { parseClientMsg } = await import('@yazwar/shared');
+    const room = new Room('T', { map: 'greenhouse' }, () => {});
+    room.join(fakeSocket().ws, 'host', 0);
+    const guest = (room.join(fakeSocket().ws, 'guest', 0) as { player: ReturnType<Room['addPlayer']> })
+      .player!;
+    room.handle(guest, parseClientMsg({ t: 'settings', bots: 'hard' })!);
+    expect(room.lobbyMsg().bots).toBe('normal');
+  });
+});

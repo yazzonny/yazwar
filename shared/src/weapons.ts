@@ -29,7 +29,6 @@ export type WeaponSlot = 'primary' | 'secondary' | 'melee' | 'grenade';
 export interface WeaponDef {
   id: WeaponId;
   nameEn: string;
-  nameAr: string;
   kind: WeaponKind;
   slot: WeaponSlot;
   price: number;
@@ -119,7 +118,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'khanjar',
     nameEn: 'Khanjar',
-    nameAr: 'خنجر',
     kind: 'melee',
     slot: 'melee',
     price: 0,
@@ -147,7 +145,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'sparrow',
     nameEn: 'Sparrow',
-    nameAr: 'سبارو',
     kind: 'pistol',
     slot: 'secondary',
     price: 0,
@@ -173,7 +170,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'hornet',
     nameEn: 'Hornet',
-    nameAr: 'هورنت',
     kind: 'pistol',
     slot: 'secondary',
     price: 400,
@@ -200,7 +196,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'mamba',
     nameEn: 'Mamba',
-    nameAr: 'مامبا',
     kind: 'pistol',
     slot: 'secondary',
     price: 650,
@@ -226,7 +221,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'gnat',
     nameEn: 'Gnat',
-    nameAr: 'نات',
     kind: 'smg',
     slot: 'primary',
     price: 1200,
@@ -251,7 +245,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'wasp',
     nameEn: 'Wasp',
-    nameAr: 'واسب',
     kind: 'smg',
     slot: 'primary',
     price: 1500,
@@ -276,7 +269,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'boar',
     nameEn: 'Boar',
-    nameAr: 'بور',
     kind: 'shotgun',
     slot: 'primary',
     price: 1800,
@@ -304,7 +296,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'sahm',
     nameEn: 'Sahm',
-    nameAr: 'سهم',
     kind: 'rifle',
     slot: 'primary',
     price: 2400,
@@ -330,7 +321,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'raad',
     nameEn: 'Raad',
-    nameAr: 'رعد',
     kind: 'rifle',
     slot: 'primary',
     price: 2900,
@@ -355,7 +345,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'dhub',
     nameEn: 'Dhub',
-    nameAr: 'ذئب',
     kind: 'rifle',
     slot: 'primary',
     price: 2000,
@@ -380,7 +369,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'nasr',
     nameEn: 'Nasr',
-    nameAr: 'نسر',
     kind: 'sniper',
     slot: 'primary',
     price: 4750,
@@ -410,7 +398,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'heron',
     nameEn: 'Heron',
-    nameAr: 'هيرون',
     kind: 'sniper',
     slot: 'primary',
     price: 5000,
@@ -440,7 +427,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ...base,
     id: 'hurricane',
     nameEn: 'Hurricane',
-    nameAr: 'إعصار',
     kind: 'lmg',
     slot: 'primary',
     price: 5200,
@@ -463,18 +449,17 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     deployTime: 1.0,
     recoil: pattern(100, 0.6, 1.6, 0.35, 0.9, 14),
   },
-  rumman: grenade('rumman', 'Rumman', 'رمّان', 300, 98),
-  barq: grenade('barq', 'Barq', 'برق', 200, 0),
-  dabab: grenade('dabab', 'Dabab', 'ضباب', 300, 0),
-  wahm: grenade('wahm', 'Wahm', 'وهم', 50, 0),
+  rumman: grenade('rumman', 'Rumman', 300, 98),
+  barq: grenade('barq', 'Barq', 200, 0),
+  dabab: grenade('dabab', 'Dabab', 300, 0),
+  wahm: grenade('wahm', 'Wahm', 50, 0),
 };
 
-function grenade(id: GrenadeId, nameEn: string, nameAr: string, price: number, damage: number): WeaponDef {
+function grenade(id: GrenadeId, nameEn: string, price: number, damage: number): WeaponDef {
   return {
     ...base,
     id,
     nameEn,
-    nameAr,
     kind: 'grenade',
     slot: 'grenade',
     price,

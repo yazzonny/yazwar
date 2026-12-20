@@ -2,7 +2,7 @@ import { MapBuilder, finish, spawnGrid, zone } from './builder.js';
 import type { GameMap } from './types.js';
 
 /**
- * Map 3 — Al-Nafaq (النفق) "The Subway".
+ * Map 3 — "The Subway".
  * An abandoned underground metro station: two flooded track pits with stranded trains, graffiti pillars
  * lit by neon, a footbridge and escalators.
  * Attackers (Saqr) come down from the south service tunnels; defenders (Aqrab) hold the north offices.
@@ -97,9 +97,9 @@ export function buildSubway(): GameMap {
   }
   b.block(8, 0, 26.6, 2.4, 1.8, 0.8, 'machine').prop('ticket_machine', 8, 0, 26.6, Math.PI, 1);
   b.block(-22, 0, 24.5, 3, 1, 0.6, 'barrier').block(-38, 0, 25.6, 1.2, 1.2, 1.2, 'ammo');
-  b.callout('service', 'أنفاق الخدمة', 'Service Tunnels', -H, 28, H, H);
-  b.callout('south_platform', 'الرصيف الجنوبي', 'South Platform', -H, P1[1], H, 28);
-  b.callout('track1', 'السكة ١', 'Track 1', -H, P1[0], H, P1[1], -3, 1);
+  b.callout('service', 'Service Tunnels', -H, 28, H, H);
+  b.callout('south_platform', 'South Platform', -H, P1[1], H, 28);
+  b.callout('track1', 'Track 1', -H, P1[0], H, P1[1], -3, 1);
 
   // ---------------- Footbridge (east high route) ----------------
   const FB0 = 26;
@@ -116,7 +116,7 @@ export function buildSubway(): GameMap {
     b.box(FB0, 0, z - 0.25, FB0 + 0.5, FT - 0.35, z + 0.25, 'pillar');
     b.box(FB1 - 0.5, 0, z - 0.25, FB1, FT - 0.35, z + 0.25, 'pillar');
   }
-  b.callout('footbridge', 'الجسر', 'Footbridge', FB0, -14, FB1, 28, FT - 0.6, CEIL);
+  b.callout('footbridge', 'Footbridge', FB0, -14, FB1, 28, FT - 0.6, CEIL);
 
   // ---------------- Escalators: central platform up to the footbridge ----------------
   b.box(10, FT - 0.35, -2, FB0, FT, 2, 'grate');
@@ -127,7 +127,7 @@ export function buildSubway(): GameMap {
   b.prop('escalator', 12, 0, 7.5, 0, 1, { size: [4, FT, 11] });
   b.rail(10, 2, 10, 13, 0, 'railing').rail(14, 2, 14, 13, 0, 'railing');
   b.box(16, 0, -1.75, 16.5, FT - 0.35, -1.25, 'pillar').box(22, 0, 1.25, 22.5, FT - 0.35, 1.75, 'pillar');
-  b.callout('escalators', 'السلالم المتحركة', 'Escalators', 10, -2, FB0, 13, -1, CEIL);
+  b.callout('escalators', 'Escalators', 10, -2, FB0, 13, -1, CEIL);
 
   // ---------------- Central platform ----------------
   const pillarXs = [-30, -18, -6, 2, 34];
@@ -143,8 +143,8 @@ export function buildSubway(): GameMap {
   b.block(38, 0, 4, 1.2, 1.2, 1.2, 'ammo');
   b.prop('bench', -20, 0, 11.6, 0, 1).block(-20, 0, 11.6, 2.4, 0.5, 0.6, 'invisible');
   b.prop('cart', 18, 0, 6, 0.6, 1).block(18, 0, 6, 1.4, 1.1, 1, 'invisible');
-  b.callout('central', 'الرصيف الأوسط', 'Central Platform', -H, P2[1], H, P1[0]);
-  b.callout('track2', 'السكة ٢', 'Track 2', -H, P2[0], H, P2[1], -3, 1);
+  b.callout('central', 'Central Platform', -H, P2[1], H, P1[0]);
+  b.callout('track2', 'Track 2', -H, P2[0], H, P2[1], -3, 1);
 
   // ---------------- North platform (sites) ----------------
   b.wallX(-H, H, -28, 0, CEIL, 'walltile', 0.6, [
@@ -170,9 +170,9 @@ export function buildSubway(): GameMap {
   b.crate(16, -20, 1.3, 'ammo', 0, 2).crate(17.3, -20.4, 1.3, 'ammo');
   b.block(34, 0, -16, 0.6, 1, 3, 'barrier').block(36, 0, -24, 3, 0.9, 1, 'sandbag');
   b.prop('cart', 22, 0, -16, 2, 1).block(22, 0, -16, 1.4, 1.1, 1, 'invisible');
-  b.callout('north_platform', 'الرصيف الشمالي', 'North Platform', -12, -28, 12, P2[0]);
-  b.callout('a_platform', 'رصيف A', 'A Platform', -H, -28, -12, P2[0]);
-  b.callout('b_platform', 'رصيف B', 'B Platform', 12, -28, H, P2[0]);
+  b.callout('north_platform', 'North Platform', -12, -28, 12, P2[0]);
+  b.callout('a_platform', 'A Platform', -H, -28, -12, P2[0]);
+  b.callout('b_platform', 'B Platform', 12, -28, H, P2[0]);
 
   // ---------------- North rooms (defenders) ----------------
   b.wallZ(-H, -28, -20, 0, CEIL, 'concrete', 0.5, [[-36, -32]]);
@@ -183,9 +183,9 @@ export function buildSubway(): GameMap {
   // control room
   b.block(26, 0, -38.6, 10, 1, 1, 'machine').prop('screens', 26, 1, -38.6, 0, 1);
   b.block(34, 0, -33, 2.4, 0.8, 1.2, 'desk').crate(18, -36, 1.2, 'ammo');
-  b.callout('office', 'المكتب', 'Office', -H, -H, -20, -28);
-  b.callout('control', 'غرفة التحكم', 'Control Room', 14, -H, H, -28);
-  b.callout('north_hall', 'القاعة الشمالية', 'North Hall', -20, -H, 14, -28);
+  b.callout('office', 'Office', -H, -H, -20, -28);
+  b.callout('control', 'Control Room', 14, -H, H, -28);
+  b.callout('north_hall', 'North Hall', -20, -H, 14, -28);
 
   // ---------------- Graffiti + lights ----------------
   const graffiti: [number, number, number, number][] = [
@@ -208,9 +208,8 @@ export function buildSubway(): GameMap {
 
   return finish(b, {
     id: 'subway',
-    nameAr: 'النفق',
     nameEn: 'The Subway',
-    descAr: 'محطة مترو مهجورة تحت الأرض، قطارات عالقة وجدران مغطاة بالغرافيتي والنيون.',
+    desc: 'An abandoned underground metro station: stranded trains, graffiti and neon on every wall.',
     half: H,
     viewCut: 7.2,
     theme: {
@@ -255,12 +254,12 @@ export function buildSubway(): GameMap {
       aqrab: spawnGrid(-3, 0, -32, Math.PI),
     },
     sites: {
-      A: zone('A', 'الموقع A — رصيف A', 'Site A — A Platform', -38, -27, -18, -13, -1, 4),
-      B: zone('B', 'الموقع B — رصيف B', 'Site B — B Platform', 14, -27, 38, -13, -1, 4),
+      A: zone('A', 'Site A — A Platform', -38, -27, -18, -13, -1, 4),
+      B: zone('B', 'Site B — B Platform', 14, -27, 38, -13, -1, 4),
     },
     buyZones: {
-      saqr: zone('buy_saqr', 'منطقة الشراء', 'Buy zone', -16, 28, 16, H),
-      aqrab: zone('buy_aqrab', 'منطقة الشراء', 'Buy zone', -20, -H, 14, -28),
+      saqr: zone('buy_saqr', 'Buy zone', -16, 28, 16, H),
+      aqrab: zone('buy_aqrab', 'Buy zone', -20, -H, 14, -28),
     },
   });
 }

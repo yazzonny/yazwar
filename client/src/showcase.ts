@@ -74,7 +74,7 @@ const aqrab = new CharacterModel('aqrab');
 aqrab.root.position.set(-1.0, 0, 0);
 aqrab.root.rotation.y = Math.PI + 0.35;
 stage.add(aqrab.root);
-const aqrabLabel = label('العقارب  Aqrab', 'المدافعون · Defenders', '#4fa8f0');
+const aqrabLabel = label('Aqrab', 'Defenders', '#4fa8f0');
 aqrabLabel.position.set(-1.0, 2.25, 0);
 stage.add(aqrabLabel);
 
@@ -82,7 +82,7 @@ const saqr = new CharacterModel('saqr');
 saqr.root.position.set(1.0, 0, 0);
 saqr.root.rotation.y = Math.PI - 0.35;
 stage.add(saqr.root);
-const saqrLabel = label('الصقور  Saqr', 'المهاجمون · Attackers', '#e8a33d');
+const saqrLabel = label('Saqr', 'Attackers', '#e8a33d');
 saqrLabel.position.set(1.0, 2.25, 0);
 stage.add(saqrLabel);
 
@@ -117,7 +117,7 @@ rows.forEach((ids, row) => {
     stage.add(holder);
     spinners.push(holder);
     const info = WEAPON_MODEL_INFO[id];
-    const l = label(`${info.ar}  ${info.en}`, info.kind, '#f0e2c4', 0.34);
+    const l = label(info.en, info.kind, '#f0e2c4', 0.34);
     l.position.set(x, 0.98, z + 0.1);
     stage.add(l);
   });

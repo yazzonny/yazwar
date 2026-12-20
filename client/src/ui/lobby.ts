@@ -1,4 +1,5 @@
 import {
+  BOT_LEVELS,
   MAP_IDS,
   MAX_PLAYERS_PER_TEAM,
   getMap,
@@ -6,7 +7,7 @@ import {
   type LobbyMsg,
   type Team,
 } from '@yazwar/shared';
-import { getLang, t } from './i18n';
+import { t } from './i18n';
 
 /** Lobby panel shown in the overlay while the room waits for the host (and as the pause screen). */
 export class LobbyPanel {
@@ -57,7 +58,7 @@ export class LobbyPanel {
       const o = document.createElement('option');
       o.value = id;
       const m = getMap(id);
-      o.textContent = getLang() === 'ar' ? `${m.nameAr} · ${m.nameEn}` : `${m.nameEn} · ${m.nameAr}`;
+      o.textContent = m.nameEn;
       o.selected = id === l.map;
       mapSel.appendChild(o);
     }
@@ -70,7 +71,18 @@ export class LobbyPanel {
       e.stopPropagation();
       this.send({ t: 'settings', ff: !l.ff });
     };
-    set.append(labelled(t('map'), mapSel), ff);
+    // bot difficulty: click to cycle Easy -> Normal -> Hard
+    const bots = document.createElement('button');
+    bots.className = 'chip on';
+    bots.textContent = `${t('bot_level')}: ${t(`bots_${l.bots}`)}`;
+    bots.title = t('bot_level_hint');
+    bots.disabled = !isHost;
+    bots.onclick = (e) => {
+      e.stopPropagation();
+      const next = BOT_LEVELS[(BOT_LEVELS.indexOf(l.bots) + 1) % BOT_LEVELS.length];
+      this.send({ t: 'settings', bots: next });
+    };
+    set.append(labelled(t('map'), mapSel), ff, bots);
     if (isHost) {
       const pw = document.createElement('input');
       pw.placeholder = t('password');
@@ -81,7 +93,7 @@ export class LobbyPanel {
       set.appendChild(pw);
     } else if (l.locked) set.appendChild(span('🔒'));
     r.appendChild(set);
-    r.appendChild(span(`${mapDef.descAr}`, 'lobby-desc'));
+    r.appendChild(span(mapDef.desc, 'lobby-desc'));
 
     // teams
     const teams = document.createElement('div');
@@ -183,7 +195,7 @@ export class LobbyPanel {
     act.appendChild(settingsBtn);
     const leave = document.createElement('button');
     leave.className = 'menu-btn';
-    leave.textContent = getLang() === 'ar' ? 'مغادرة' : 'Leave';
+    leave.textContent = 'Leave';
     leave.onclick = (e) => {
       e.stopPropagation();
       location.href = location.pathname;

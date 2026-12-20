@@ -1,12 +1,11 @@
 import { WEAPONS, type Team, type WeaponId } from '@yazwar/shared';
 import { applyCrosshair, crosshairMarkup } from './ui/crosshair';
-import { getLang, t } from './ui/i18n';
+import { t } from './ui/i18n';
 import { settings } from './ui/settings';
 
 function weaponName(id: string): string {
-  const d = (WEAPONS as Record<string, { nameAr: string; nameEn: string }>)[id];
-  if (!d) return getLang() === 'ar' ? 'الشحنة' : 'Core';
-  return getLang() === 'ar' ? d.nameAr : d.nameEn;
+  const d = (WEAPONS as Record<string, { nameEn: string }>)[id];
+  return d ? d.nameEn : 'Core';
 }
 import { TEAM_COLORS } from './players';
 
@@ -56,8 +55,7 @@ export class Hud {
     this.ammoBox.style.visibility = 'visible';
     if (id !== this.last.w) {
       this.last.w = id;
-      this.wname.textContent =
-        getLang() === 'ar' ? `${def.nameAr} · ${def.nameEn}` : `${def.nameEn} · ${def.nameAr}`;
+      this.wname.textContent = def.nameEn;
     }
     const m = melee ? -2 : mag;
     if (m !== this.last.mag || reserve !== this.last.res) {
@@ -133,13 +131,13 @@ export class Hud {
     if (wall) {
       const x = document.createElement('span');
       x.className = 'hs';
-      x.textContent = getLang() === 'ar' ? 'عبر الجدار' : 'wallbang';
+      x.textContent = 'wallbang';
       row.append(x);
     }
     if (head) {
       const x = document.createElement('span');
       x.className = 'hs';
-      x.textContent = getLang() === 'ar' ? 'رأس' : 'HS';
+      x.textContent = 'HS';
       row.append(x);
     }
     row.append(v);

@@ -1,4 +1,5 @@
 import {
+  type BotLevel,
   ATTACKERS,
   Btn,
   DEFENDERS,
@@ -22,19 +23,28 @@ import type { Player, Room } from './room.js';
 
 /** Bot names (original, no real people). */
 export const BOT_NAMES = [
-  'ليث',
-  'فهد',
-  'نمر',
-  'ذيب',
-  'عقاب',
-  'صخر',
-  'شاهين',
-  'غيث',
-  'رعد',
-  'سيف',
-  'برق',
-  'جبل',
+  'Layth',
+  'Fahd',
+  'Nimr',
+  'Theeb',
+  'Oqab',
+  'Sakhr',
+  'Shaheen',
+  'Ghaith',
+  'Hawk',
+  'Saif',
+  'Blaze',
+  'Jabal',
 ];
+
+/**
+ * Skill 0..1 drives turn speed, reaction time and aim error. Each bot gets a little variety inside its
+ * level: easy 0.08–0.28 (slow to react, sprays wide), normal 0.35–0.75, hard 0.82–0.98.
+ */
+export function rollSkill(level: BotLevel): number {
+  const [lo, hi] = level === 'easy' ? [0.08, 0.28] : level === 'hard' ? [0.82, 0.98] : [0.35, 0.75];
+  return lo + Math.random() * (hi - lo);
+}
 
 const navCache = new Map<string, NavGraph>();
 const zoneNodesCache = new Map<string, number[]>();
@@ -121,11 +131,16 @@ export class BotAI {
 
   constructor(private readonly room: Room) {}
 
+  /** Change the difficulty of every bot (new and existing). */
+  setLevel(level: BotLevel): void {
+    for (const b of this.brains.values()) b.skill = rollSkill(level);
+  }
+
   brain(p: Player): Brain {
     let b = this.brains.get(p.id);
     if (!b) {
       b = {
-        skill: 0.35 + Math.random() * 0.4,
+        skill: rollSkill(this.room.botLevel),
         path: [],
         pathIdx: 0,
         goalNode: -1,

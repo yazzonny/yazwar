@@ -1,173 +1,6 @@
-/** Arabic / English UI strings. Arabic is the default; the choice is saved in localStorage. */
+/** UI strings. The game is English only. */
 
-export type Lang = 'ar' | 'en';
-
-const AR = {
-  title: 'يازوار',
-  play_create: 'إنشاء غرفة',
-  play_join: 'دخول غرفة',
-  play_practice: 'تدريب ضد البوتات',
-  settings: 'الإعدادات',
-  how_to_play: 'طريقة اللعب',
-  your_name: 'اسمك',
-  room_code: 'رمز الغرفة',
-  password: 'كلمة السر (اختياري)',
-  map: 'الخريطة',
-  create: 'إنشاء',
-  join: 'دخول',
-  back: 'رجوع',
-  start: 'ابدأ',
-  connecting: 'جاري الاتصال بالسيرفر…',
-  connected: 'متصل',
-  disconnected: 'انقطع الاتصال — جاري إعادة المحاولة…',
-  server_down: 'تعذر الاتصال بالسيرفر.',
-  room_not_found: 'الغرفة غير موجودة',
-  room_full: 'الغرفة ممتلئة (12 لاعب)',
-  bad_password: 'كلمة السر غير صحيحة',
-  kicked: 'تم طردك من الغرفة',
-  server_busy: 'السيرفر مشغول حالياً، جرّب بعد قليل',
-  room_crashed: 'حصل خطأ في الغرفة وتم إغلاقها، أنشئ غرفة جديدة',
-  team_full: 'الفريق ممتلئ (6 لاعبين)',
-  lobby: 'اللوبي',
-  copy_link: 'نسخ الرابط',
-  copied: 'تم النسخ ✓',
-  join_team: 'انضم',
-  ready: 'جاهز',
-  not_ready: 'غير جاهز',
-  start_match: 'ابدأ المباراة',
-  stop_match: 'أوقف المباراة',
-  add_bot: '+ بوت',
-  remove_bot: '− بوت',
-  kick: 'طرد',
-  host: 'المضيف',
-  friendly_fire: 'إصابة الزملاء',
-  on: 'تشغيل',
-  off: 'إيقاف',
-  warmup_hint: 'اضغط هنا للتجول والتسخين حتى يبدأ المضيف',
-  waiting_host: 'بانتظار المضيف ليبدأ المباراة…',
-  click_to_play: 'اضغط هنا للعب',
-  saqr: 'الصقور',
-  aqrab: 'العقارب',
-  attackers: 'المهاجمون',
-  defenders: 'المدافعون',
-  bot: 'بوت',
-  offline: 'غير متصل',
-  // HUD / rounds
-  buy_time: 'وقت الشراء — اضغط B',
-  round: 'الجولة',
-  you_carry_core: 'معك الشحنة — اذهب لموقع A أو B واضغط E مطولاً',
-  core_dropped: 'سقطت الشحنة!',
-  core_planted: 'تم زرع الشحنة!',
-  core_defused: 'تم تفكيك الشحنة!',
-  core_exploded: 'انفجرت الشحنة!',
-  planting: 'جاري الزرع…',
-  defusing: 'جاري التفكيك…',
-  hold_e_defuse: 'اضغط E مطولاً للتفكيك',
-  win_saqr: 'الصقور فازوا بالجولة',
-  win_aqrab: 'العقارب فازوا بالجولة',
-  reason_elimination: 'تم القضاء على الفريق الآخر',
-  reason_explode: 'انفجرت الشحنة',
-  reason_defuse: 'تم تفكيك الشحنة',
-  reason_time: 'انتهى الوقت',
-  mvp: 'أفضل لاعب',
-  match_over: 'انتهت المباراة',
-  match_winner_saqr: 'الصقور فازوا بالمباراة!',
-  match_winner_aqrab: 'العقارب فازوا بالمباراة!',
-  match_draw: 'تعادل!',
-  back_to_lobby: 'العودة للوبي بعد قليل…',
-  spectating: 'تشاهد',
-  spectate_hint: 'اضغط زر الفأرة للتبديل',
-  dead: 'سقطت!',
-  killed_by: 'بواسطة',
-  respawn_in: 'العودة بعد',
-  sec: 'ث',
-  halftime: 'نصف الوقت — تبديل الفرق!',
-  round_start: 'بدأت الجولة',
-  match_started: 'بدأت المباراة!',
-  joined: 'انضم',
-  left: 'غادر',
-  reconnected: 'عاد',
-  new_host: 'المضيف الجديد',
-  // scoreboard
-  player: 'اللاعب',
-  kills: 'قتل',
-  deaths: 'موت',
-  ping: 'البنق',
-  money: 'المال',
-  // buy menu
-  buy_menu: 'قائمة الشراء',
-  pistols: 'مسدسات',
-  smgs: 'رشاشات خفيفة',
-  heavy: 'شوزن ورشاش ثقيل',
-  rifles: 'بنادق',
-  snipers: 'قناصات',
-  gear: 'معدات',
-  grenades: 'قنابل',
-  vest: 'درع',
-  vesthelm: 'درع + خوذة',
-  kit: 'عدة تفكيك',
-  bought: 'تم الشراء',
-  cant_buy: 'لا يمكن الشراء الآن',
-  // chat
-  chat_team: '(الفريق)',
-  chat_all: '(الكل)',
-  chat_hint: 'Enter للفريق · Y للكل',
-  // settings
-  sensitivity: 'حساسية الفأرة',
-  fov: 'مجال الرؤية',
-  volume: 'الصوت العام',
-  sfx_volume: 'أصوات اللعب',
-  ambient_volume: 'الأصوات المحيطة',
-  crosshair_color: 'لون علامة التصويب',
-  crosshair_size: 'حجم علامة التصويب',
-  crosshair: 'علامة التصويب',
-  xh_len: 'الطول',
-  xh_thick: 'السماكة',
-  xh_gap: 'المسافة من المركز',
-  xh_alpha: 'الشفافية',
-  xh_dot: 'نقطة بالنص',
-  xh_outline: 'إطار أسود',
-  xh_dynamic: 'تتحرك مع الدقة',
-  xh_t: 'شكل T',
-  graphics: 'جودة الرسوميات',
-  low: 'منخفضة',
-  medium: 'متوسطة',
-  high: 'عالية',
-  language: 'اللغة',
-  keys: 'الأزرار',
-  press_key: 'اضغط زراً…',
-  save: 'حفظ',
-  reset: 'استعادة الافتراضي',
-  color: 'لونك',
-  reload_needed: 'تتطبق جودة الرسوميات عند دخول الغرفة القادمة',
-  auto_res: 'دقة تلقائية (تحافظ على سلاسة اللعب)',
-  show_fps: 'عرض عدد الإطارات (FPS)',
-  // actions for key binding
-  act_forward: 'للأمام',
-  act_back: 'للخلف',
-  act_left: 'يسار',
-  act_right: 'يمين',
-  act_jump: 'قفز',
-  act_crouch: 'انحناء',
-  act_walk: 'مشي هادئ',
-  act_reload: 'تذخير',
-  act_use: 'تفاعل (زرع/تفكيك)',
-  act_drop: 'رمي السلاح',
-  act_buy: 'قائمة الشراء',
-  act_score: 'جدول النتائج',
-  act_last: 'السلاح السابق',
-  act_chat: 'دردشة الفريق',
-  act_chat_all: 'دردشة الكل',
-  how_text: `<b>الهدف:</b> الصقور يزرعون <b>الشحنة</b> في موقع A أو B، والعقارب يمنعونهم أو يفككونها.
-<br><b>الجولة:</b> 15 ث شراء (أنت مجمّد) ← 105 ث قتال ← بعد الزرع 40 ث حتى الانفجار. التفكيك 10 ث (5 ث مع عدة التفكيك). أول فريق يفوز بـ 8 جولات يربح، وتتبدل الفرق بعد الجولة 7.
-<br><b>الإصابات:</b> رصاصة بالرأس = قتل فوري بأي سلاح (حتى مع الخوذة). الصدر والذراعين ×1، البطن ×1.25، الأرجل ×0.75. الارتداد يرفع نظرك فترى دائماً أين تذهب الطلقة — اسحب الفأرة للأسفل لتتحكم بالرشق.
-<br><b>المال:</b> تبدأ بـ $800. الفوز $3250، الخسارة $1400 وتزيد $500 مع كل خسارة متتالية. مكافأة على كل قتل.
-<br><b>الأزرار:</b> WASD حركة · Space قفز · Ctrl انحناء · Shift مشي هادئ · الفأرة اليسرى إطلاق · اليمنى منظار/رشقة · R تذخير · 1-4 الأسلحة · Q السابق · B الشراء · E زرع/تفكيك · G رمي · Tab النتائج · Enter دردشة`,
-};
-
-type Dict = Record<keyof typeof AR, string>;
-
-const EN: Dict = {
+const EN = {
   title: 'YAZWAR',
   play_create: 'Create room',
   play_join: 'Join room',
@@ -206,6 +39,11 @@ const EN: Dict = {
   kick: 'Kick',
   host: 'Host',
   friendly_fire: 'Friendly fire',
+  bot_level: 'Bots',
+  bot_level_hint: 'Bot difficulty — click to change (host only)',
+  bots_easy: 'Easy',
+  bots_normal: 'Normal',
+  bots_hard: 'Hard',
   on: 'On',
   off: 'Off',
   warmup_hint: 'Click here to warm up while the host gets ready',
@@ -324,34 +162,21 @@ const EN: Dict = {
 <br><b>Keys:</b> WASD move · Space jump · Ctrl crouch · Shift walk · Left mouse fire · Right mouse scope/burst · R reload · 1-4 weapons · Q last · B buy · E plant/defuse · G drop · Tab scores · Enter chat`,
 };
 
-const DICTS: Record<Lang, Dict> = { ar: AR, en: EN };
-
-let lang: Lang = (localStorage.getItem('yazwar.lang') as Lang) || 'ar';
-
-export function getLang(): Lang {
-  return lang;
-}
-
-export function setLang(l: Lang): void {
-  lang = l;
-  localStorage.setItem('yazwar.lang', l);
-  applyDir();
-}
-
-export function applyDir(): void {
-  document.documentElement.lang = lang;
-  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-}
-
-export type TKey = keyof typeof AR;
+export type TKey = keyof typeof EN;
 
 /** Translate a key (falls back to the key itself for unknown notice keys). */
 export function t(key: TKey | string): string {
-  const d = DICTS[lang] as Record<string, string>;
-  return d[key] ?? (AR as Record<string, string>)[key] ?? key;
+  return (EN as Record<string, string>)[key] ?? key;
 }
 
-/** Team display name in the current language. */
+/** Sets the page to English, left to right (also clears the old saved language choice). */
+export function applyDir(): void {
+  localStorage.removeItem('yazwar.lang');
+  document.documentElement.lang = 'en';
+  document.documentElement.dir = 'ltr';
+}
+
+/** Team display name. */
 export function teamName(team: 'saqr' | 'aqrab'): string {
   return t(team);
 }

@@ -40,7 +40,7 @@ export interface InputCmd {
   slot: number;
 }
 
-/** Saqr (الصقور) = attackers, Aqrab (العقارب) = defenders. */
+/** Saqr = attackers, Aqrab = defenders. */
 export type Team = 'saqr' | 'aqrab';
 
 export interface PlayerSnapshot {
@@ -139,11 +139,16 @@ export interface KickMsg {
   t: 'kick';
   id: string;
 }
+/** Bot difficulty for the whole room. */
+export type BotLevel = 'easy' | 'normal' | 'hard';
+export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'normal', 'hard'];
+
 /** Host only: change lobby settings. */
 export interface SettingsMsg {
   t: 'settings';
   map?: string;
   ff?: boolean;
+  bots?: BotLevel;
   /** Empty string removes the password. */
   password?: string;
 }
@@ -201,6 +206,7 @@ export interface LobbyMsg {
   host: string;
   map: string;
   ff: boolean;
+  bots: BotLevel;
   locked: boolean;
   practice: boolean;
   /** 'lobby' = waiting/warm-up, 'match' = match running. */
@@ -424,6 +430,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
         t: 'settings',
         map: str(m.map, 32),
         ff: typeof m.ff === 'boolean' ? m.ff : undefined,
+        bots: BOT_LEVELS.includes(m.bots as BotLevel) ? (m.bots as BotLevel) : undefined,
         password: str(m.password, 32),
       };
     case 'bot':

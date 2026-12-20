@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.svg" />
-    <title>YAZWAR — يازوار</title>
+    <title>YAZWAR</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -16,7 +16,7 @@
       <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
       <div id="damage-flash"></div>
       <div id="dmg-dirs"></div>
-      <div id="killfeed" dir="rtl"></div>
+      <div id="killfeed" dir="ltr"></div>
       <div id="vitals" dir="ltr">
         <div class="stat"><span class="icon">✚</span><span id="hp">100</span></div>
         <div class="stat armor"><span class="icon">⛨</span><span id="armor">0</span></div>
@@ -27,7 +27,7 @@
         <div id="weapon-mode"></div>
       </div>
       <div id="death">
-        <div class="title">سقطت!</div>
+        <div class="title">You died</div>
         <div id="death-by"></div>
         <div id="death-timer"></div>
       </div>
@@ -35,16 +35,14 @@
       <div id="fps" class="hidden"></div>
       <div id="info" dir="ltr">
         <div><b>YAZWAR</b> · <span id="map-name">…</span></div>
-        <div>
-          Room: <span id="room-code">…</span> <button id="copy-link" type="button">نسخ الرابط</button>
-        </div>
+        <div>Room: <span id="room-code">…</span> <button id="copy-link" type="button">Copy link</button></div>
         <div>Team: <span id="team">…</span></div>
         <div>Players: <span id="player-count">0</span> · Ping: <span id="ping">–</span> ms</div>
       </div>
     </div>
     <div id="overlay" class="hidden">
       <div class="panel">
-        <h1>يازوار <span>YAZWAR</span></h1>
+        <h1>YAZWAR</h1>
         <p id="status"></p>
       </div>
     </div>

@@ -742,7 +742,6 @@ body.in-match #info {
   font-size: 12px;
   font-weight: 600;
   opacity: 0.8;
-  direction: rtl;
 }
 #location {
   top: 86px;

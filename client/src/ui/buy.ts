@@ -8,7 +8,7 @@ import {
   type WeaponId,
   type WeaponState,
 } from '@yazwar/shared';
-import { getLang, t } from './i18n';
+import { t } from './i18n';
 
 const GROUPS: { key: string; items: string[] }[] = [
   { key: 'pistols', items: ['hornet', 'mamba'] },
@@ -57,7 +57,6 @@ export class BuyMenu {
     kit: boolean;
     canBuy: boolean;
   }): void {
-    const ar = getLang() === 'ar';
     const cols = GROUPS.map((g) => {
       const items = g.items
         .map((id) => {
@@ -73,7 +72,7 @@ export class BuyMenu {
           } else {
             const d = WEAPONS[id as WeaponId];
             price = d.price;
-            name = ar ? `${d.nameAr} <small>${d.nameEn}</small>` : `${d.nameEn} <small>${d.nameAr}</small>`;
+            name = d.nameEn;
             if (d.kind === 'grenade') {
               const g = id as GrenadeId;
               owned = !!s.ws && !canCarryGrenade(s.ws, g);

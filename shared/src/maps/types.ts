@@ -50,7 +50,6 @@ export interface MapProp {
 /** XZ rectangle with a vertical range, used for sites, buy zones and callouts. */
 export interface MapZone {
   id: string;
-  ar: string;
   en: string;
   min: Vec3;
   max: Vec3;
@@ -86,9 +85,8 @@ export interface MapTheme {
 
 export interface GameMap {
   id: string;
-  nameAr: string;
   nameEn: string;
-  descAr: string;
+  desc: string;
   /** Half extent of the playable square (metres). */
   half: number;
   /** Height above which the overhead map viewer cuts the map away (roofs), like a dollhouse view. */

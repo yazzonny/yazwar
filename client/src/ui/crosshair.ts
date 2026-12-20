@@ -30,29 +30,29 @@ export const DEFAULT_CROSS: CrossSettings = {
   tstyle: false,
 };
 
-export const CROSS_PRESETS: { key: string; ar: string; en: string; c: Partial<CrossSettings> }[] = [
-  { key: 'classic', ar: 'كلاسيكي', en: 'Classic', c: { ...DEFAULT_CROSS } },
+export const CROSS_PRESETS: { key: string; en: string; c: Partial<CrossSettings> }[] = [
+  { key: 'classic', en: 'Classic', c: { ...DEFAULT_CROSS } },
   {
     key: 'static',
-    ar: 'صغير ثابت',
+
     en: 'Small static',
     c: { len: 4, thick: 1, gap: 2, dot: false, dynamic: false, color: '#00ff66' },
   },
   {
     key: 'dot',
-    ar: 'نقطة',
+
     en: 'Dot',
     c: { len: 0, thick: 3, gap: 0, dot: true, dynamic: false, color: '#ffffff' },
   },
   {
     key: 'big',
-    ar: 'كبير',
+
     en: 'Large',
     c: { len: 12, thick: 3, gap: 5, dot: true, dynamic: true, color: '#00e5ff' },
   },
   {
     key: 't',
-    ar: 'حرف T',
+
     en: 'T-shape',
     c: { len: 6, thick: 2, gap: 2, dot: false, tstyle: true, dynamic: false, color: '#ffe14d' },
   },

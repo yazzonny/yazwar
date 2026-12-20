@@ -35,7 +35,7 @@ function load(id: string): void {
   view = buildMapView(scene, map, renderer, quality, params.has('nocsm') ? undefined : camera);
   cutPlane.constant = cutaway ? map.viewCut : 1000;
   baseFog = { near: map.theme.fogNear, far: map.theme.fogFar };
-  ui.innerHTML = `${map.nameAr} · ${map.nameEn}<div style="font-weight:400;font-size:13px;opacity:.8">1 · 2 · 3 لتغيير الخريطة — R للسقف — اسحب للتدوير</div>`;
+  ui.innerHTML = `${map.nameEn}<div style="font-weight:400;font-size:13px;opacity:.8">1 · 2 · 3 change map — R toggle roof — drag to rotate</div>`;
   history.replaceState(null, '', `?mapview=${map.id}`);
 }
 

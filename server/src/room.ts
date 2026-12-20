@@ -5,6 +5,7 @@ import { Grenades } from './grenades.js';
 import { GroundItems } from './items.js';
 import { BOT_NAMES, BotAI } from './bots.js';
 import {
+  type BotLevel,
   Btn,
   INPUT_DT,
   INTERP_DELAY_MS,
@@ -157,6 +158,8 @@ export class Room {
   readonly grenades = new Grenades(this);
   readonly items = new GroundItems(this);
   readonly botAI = new BotAI(this);
+  /** Bot difficulty, chosen by the host in the lobby. */
+  botLevel: BotLevel = 'normal';
   private autoStartAt = 0;
   private botNameIdx = 0;
   private lastBoard = 0;
@@ -437,6 +440,10 @@ export class Room {
         if (!isHost) return;
         if (msg.map && this.phase === 'lobby') this.setMap(msg.map);
         if (msg.ff !== undefined) this.ff = msg.ff;
+        if (msg.bots !== undefined && msg.bots !== this.botLevel) {
+          this.botLevel = msg.bots;
+          this.botAI.setLevel(msg.bots);
+        }
         if (msg.password !== undefined) this.password = msg.password;
         this.lobbyDirty = true;
         return;
@@ -614,6 +621,7 @@ export class Room {
       host: this.hostId,
       map: this.map.id,
       ff: this.ff,
+      bots: this.botLevel,
       locked: this.password !== '',
       practice: this.practice,
       phase: this.phase,
@@ -639,7 +647,7 @@ export class Room {
       for (const d of dummies) if (d.team !== enemy) this.players.delete(d.id);
       const have = [...this.players.values()].filter((p) => p.dummy).length;
       for (let i = have; i < DUMMY_COUNT; i++)
-        this.addPlayer(null, `هدف ${i + 1}`, 0x888888, enemy, true, true);
+        this.addPlayer(null, `Target ${i + 1}`, 0x888888, enemy, true, true);
     } else for (const d of dummies) this.players.delete(d.id);
   }
 

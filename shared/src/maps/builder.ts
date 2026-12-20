@@ -133,25 +133,14 @@ export class MapBuilder {
     return this;
   }
 
-  callout(
-    id: string,
-    ar: string,
-    en: string,
-    x0: number,
-    z0: number,
-    x1: number,
-    z1: number,
-    y0 = -5,
-    y1 = 20,
-  ): this {
-    this.callouts.push(zone(id, ar, en, x0, z0, x1, z1, y0, y1));
+  callout(id: string, en: string, x0: number, z0: number, x1: number, z1: number, y0 = -5, y1 = 20): this {
+    this.callouts.push(zone(id, en, x0, z0, x1, z1, y0, y1));
     return this;
   }
 }
 
 export function zone(
   id: string,
-  ar: string,
   en: string,
   x0: number,
   z0: number,
@@ -162,7 +151,6 @@ export function zone(
 ): MapZone {
   return {
     id,
-    ar,
     en,
     min: [Math.min(x0, x1), y0, Math.min(z0, z1)],
     max: [Math.max(x0, x1), y1, Math.max(z0, z1)],

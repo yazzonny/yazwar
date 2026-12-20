@@ -2,7 +2,7 @@ import { MapBuilder, finish, spawnGrid, zone } from './builder.js';
 import type { GameMap } from './types.js';
 
 /**
- * Map 2 — Al-Madar (المدار) "Orbit Station".
+ * Map 2 — "Orbit Station".
  * A cargo hangar on a space station with huge windows onto Earth.
  * Attackers (Saqr) come from the south airlock; defenders (Aqrab) hold the north observation deck.
  *  - Mid:  the enclosed Hangar Bay (shuttle, cargo, robot arms) with four doors
@@ -90,7 +90,7 @@ export function buildStation(): GameMap {
   b.prop('gantry', 0, 7, -1, 0, 1, { size: [28, 0.8, 1.2] });
   b.prop('gantry', 0, 7.2, -6, 0.5, 1, { size: [24, 0.8, 1] });
   b.light(0, 8, -1, 0xdff4ff, 8, 26);
-  b.callout('hangar', 'حظيرة المكوك', 'Hangar', -hx, hn, hx, hs);
+  b.callout('hangar', 'Hangar', -hx, hn, hx, hs);
 
   // ---------------- West & east galleries (upper walkways) ----------------
   for (const side of [-1, 1]) {
@@ -125,8 +125,8 @@ export function buildStation(): GameMap {
       1,
     );
   }
-  b.callout('west_gallery', 'الشرفة الغربية', 'West Gallery', -H, -30, -33, 14, TOP - 0.5, 12);
-  b.callout('east_gallery', 'الشرفة الشرقية', 'East Gallery', 33, -30, H, 14, TOP - 0.5, 12);
+  b.callout('west_gallery', 'West Gallery', -H, -30, -33, 14, TOP - 0.5, 12);
+  b.callout('east_gallery', 'East Gallery', 33, -30, H, 14, TOP - 0.5, 12);
 
   // ---------------- Site A: Cryo Bay (west) ----------------
   for (let i = 0; i < 4; i++) {
@@ -141,7 +141,7 @@ export function buildStation(): GameMap {
   b.prop('fuel_tank', -26, 0, 6, 0, 1).prop('fuel_tank', -24.6, 0, 6.4, 0, 1);
   b.block(-25.3, 0, 6.2, 3, 2.4, 1.6, 'invisible');
   b.light(-26, 4, -10, 0xbfe6ff, 6, 18);
-  b.callout('cryo', 'غرفة التبريد', 'Cryo Bay', -33, -30, -14, 8, -1, TOP - 0.5);
+  b.callout('cryo', 'Cryo Bay', -33, -30, -14, 8, -1, TOP - 0.5);
 
   // ---------------- Site B: Cargo Bay (east) ----------------
   b.block(24, 0, -20, 2.4, 2.4, 6, 'cont_blue').block(24, 2.4, -21, 2.4, 2.4, 2.4, 'cont_steel');
@@ -153,14 +153,14 @@ export function buildStation(): GameMap {
   b.prop('fuel_tank', 36, 0, -24, 0, 1).prop('fuel_tank', 36, 0, -22.4, 0, 1);
   b.block(36, 0, -23.2, 1.6, 2.4, 3.2, 'invisible');
   b.light(27, 4, -10, 0xbfe6ff, 6, 18);
-  b.callout('cargo', 'مخزن الشحن', 'Cargo Bay', 14, -30, 33, 8, -1, TOP - 0.5);
+  b.callout('cargo', 'Cargo Bay', 14, -30, 33, 8, -1, TOP - 0.5);
 
   // ---------------- North: observation deck (defenders) ----------------
   b.block(-12, 0, -26, 3, 1.1, 1.2, 'console').prop('screens', -12, 1.1, -26, 0, 1);
   b.block(12, 0, -26, 3, 1.1, 1.2, 'console').prop('screens', 12, 1.1, -26, 0, 1);
   b.block(0, 0, -20, 4, 1.2, 1.2, 'crate');
   b.block(-20, 0, -34, 1.4, 2.2, 1.4, 'cont_steel').block(20, 0, -34, 1.4, 2.2, 1.4, 'cont_steel');
-  b.callout('observation', 'منصة المراقبة', 'Observation Deck', -29, -H, 29, -14);
+  b.callout('observation', 'Observation Deck', -29, -H, 29, -14);
 
   // ---------------- South: modules + airlock (attackers) ----------------
   const module = (x0: number, x1: number, doorN: [number, number], doorS: [number, number]) => {
@@ -183,20 +183,19 @@ export function buildStation(): GameMap {
   b.prop('airlock', 0, 0, H - 0.4, 0, 1);
   b.block(-8, 0, 30, 2.4, 1.2, 1.2, 'crate').block(8, 0, 30, 2.4, 1.2, 1.2, 'crate');
   b.block(0, 0, 20, 3, 1.2, 1.2, 'crate');
-  b.callout('sw_module', 'الوحدة الغربية', 'West Module', -32, 16, -12, 28);
-  b.callout('se_module', 'الوحدة الشرقية', 'East Module', 12, 16, 32, 28);
-  b.callout('corridor', 'الممر', 'Corridor', -12, 12, 12, 28);
-  b.callout('airlock', 'غرفة الضغط', 'Airlock', -H, 28, H, H);
-  b.callout('west_lane', 'الممر الغربي', 'West Walk', -H, 8, -32, 28, -1, TOP - 0.5);
-  b.callout('east_lane', 'الممر الشرقي', 'East Walk', 32, 8, H, 28, -1, TOP - 0.5);
+  b.callout('sw_module', 'West Module', -32, 16, -12, 28);
+  b.callout('se_module', 'East Module', 12, 16, 32, 28);
+  b.callout('corridor', 'Corridor', -12, 12, 12, 28);
+  b.callout('airlock', 'Airlock', -H, 28, H, H);
+  b.callout('west_lane', 'West Walk', -H, 8, -32, 28, -1, TOP - 0.5);
+  b.callout('east_lane', 'East Walk', 32, 8, H, 28, -1, TOP - 0.5);
 
   b.light(-24, 3.5, 22, 0xffffff, 4, 12).light(24, 3.5, 22, 0xffffff, 4, 12).light(0, 6, 30, 0xffd9a0, 5, 18);
 
   return finish(b, {
     id: 'station',
-    nameAr: 'المدار',
     nameEn: 'Orbit Station',
-    descAr: 'حظيرة شحن في محطة فضائية، نوافذها العملاقة تطل على الأرض.',
+    desc: 'A cargo hangar on a space station, its giant windows looking down on Earth.',
     half: H,
     viewCut: 13,
     theme: {
@@ -240,12 +239,12 @@ export function buildStation(): GameMap {
       aqrab: spawnGrid(0, 0, -30, Math.PI),
     },
     sites: {
-      A: zone('A', 'الموقع A — التبريد', 'Site A — Cryo', -33, -28, -16, 6, -1, 4),
-      B: zone('B', 'الموقع B — الشحن', 'Site B — Cargo', 16, -28, 33, 6, -1, 4),
+      A: zone('A', 'Site A — Cryo', -33, -28, -16, 6, -1, 4),
+      B: zone('B', 'Site B — Cargo', 16, -28, 33, 6, -1, 4),
     },
     buyZones: {
-      saqr: zone('buy_saqr', 'منطقة الشراء', 'Buy zone', -12, 28, 12, H),
-      aqrab: zone('buy_aqrab', 'منطقة الشراء', 'Buy zone', -16, -H, 16, -24),
+      saqr: zone('buy_saqr', 'Buy zone', -12, 28, 12, H),
+      aqrab: zone('buy_aqrab', 'Buy zone', -16, -H, 16, -24),
     },
   });
 }

@@ -50,7 +50,7 @@ import { RemotePlayers, TEAM_COLORS, type RemotePlayer } from './players';
 import { Post } from './post';
 import { BuyMenu } from './ui/buy';
 import { Chat } from './ui/chat';
-import { getLang, t } from './ui/i18n';
+import { t } from './ui/i18n';
 import { LobbyPanel } from './ui/lobby';
 import type { JoinOptions } from './ui/menu';
 import { Radar } from './ui/radar';
@@ -262,8 +262,7 @@ function loadMap(id: string): void {
   map = getMap(id);
   mapView = buildMapView(scene, map, renderer, quality, camera);
   world = buildCollisionWorld(map);
-  mapNameEl.textContent =
-    getLang() === 'ar' ? `${map.nameAr} · ${map.nameEn}` : `${map.nameEn} · ${map.nameAr}`;
+  mapNameEl.textContent = map.nameEn;
   post.setBloom(map.theme.sky === 'day' ? 0.22 : 0.45);
   post.setSun(map.theme.sky === 'day' ? new THREE.Vector3(...map.theme.sunDir) : null);
   ambience.setMap(map.id);
@@ -397,9 +396,9 @@ net.on((msg) => {
       const v = names.get(msg.victim);
       hud.kill(k, v, msg.weapon, msg.head, msg.wall, msg.killer === selfId || msg.victim === selfId);
       if (msg.victim === selfId) {
-        const d = (WEAPONS as Record<string, { nameAr: string; nameEn: string }>)[msg.weapon];
-        const wn = d ? (getLang() === 'ar' ? d.nameAr : d.nameEn) : getLang() === 'ar' ? 'الشحنة' : 'Core';
-        killedBy = `${k?.name ?? '?'} · ${wn}${msg.head ? (getLang() === 'ar' ? ' · رأس' : ' · HS') : ''}`;
+        const d = (WEAPONS as Record<string, { nameEn: string }>)[msg.weapon];
+        const wn = d ? d.nameEn : 'Core';
+        killedBy = `${k?.name ?? '?'} · ${wn}${msg.head ? ' · HS' : ''}`;
       }
       break;
     }
@@ -721,15 +720,13 @@ function currentHint(): string {
     (it) => Math.hypot(it.x - self.x, it.z - self.z) < 1.8 && Math.abs(it.y - self.y) < 1.6,
   );
   if (near) {
-    const d = (WEAPONS as Record<string, { nameAr: string; nameEn: string }>)[near.w];
-    const nm = d ? (getLang() === 'ar' ? d.nameAr : d.nameEn) : near.w;
-    return getLang() === 'ar' ? `E لالتقاط ${nm}` : `E to pick up ${nm}`;
+    const d = (WEAPONS as Record<string, { nameEn: string }>)[near.w];
+    return `E to pick up ${d ? d.nameEn : near.w}`;
   }
   if (!game) return '';
   if (game.phase === 'buy') return t('buy_time');
   if (hasCore && game.phase === 'live') {
-    if (inZone(map.sites.A) || inZone(map.sites.B))
-      return getLang() === 'ar' ? 'اضغط E مطولاً للزرع' : 'Hold E to plant';
+    if (inZone(map.sites.A) || inZone(map.sites.B)) return 'Hold E to plant';
     return t('you_carry_core');
   }
   if (game.phase === 'planted' && selfTeam === DEFENDERS && game.core.pos) {
@@ -886,26 +883,17 @@ function frame(now: number): void {
     }
     input.sensScale = scoped ? fov / baseFov : 1;
     hud.setScope(scoped);
-    const ar = getLang() === 'ar';
     const mode =
       def.kind === 'melee' || def.kind === 'grenade'
         ? ''
         : def.burst
           ? ws.burstMode
-            ? ar
-              ? 'رشقة ×3'
-              : 'Burst ×3'
-            : ar
-              ? 'تلقائي'
-              : 'Auto'
+            ? 'Burst ×3'
+            : 'Auto'
           : def.auto
-            ? ar
-              ? 'تلقائي'
-              : 'Auto'
-            : ar
-              ? 'طلقة'
-              : 'Semi';
-    hud.setAmmo(h.id, h.mag, h.reserve, ws.reloadUntil > 0 ? (ar ? 'تذخير…' : 'Reloading…') : mode);
+            ? 'Auto'
+            : 'Semi';
+    hud.setAmmo(h.id, h.mag, h.reserve, ws.reloadUntil > 0 ? 'Reloading…' : mode);
     const spread = currentSpread(ws, moveCtx());
     const spreadPx =
       (Math.tan(spread) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * (window.innerHeight / 2);
@@ -971,9 +959,8 @@ let lastLocation = '';
 function updateLocation(): void {
   if (!map) return;
   let name = '';
-  const ar = getLang() === 'ar';
   for (const c of map.callouts) {
-    if (inZone(c)) name = ar ? `${c.ar} · ${c.en}` : `${c.en} · ${c.ar}`; // later callouts are more specific
+    if (inZone(c)) name = c.en; // later callouts are more specific
   }
   if (name !== lastLocation) {
     lastLocation = name;
