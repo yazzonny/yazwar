@@ -2,8 +2,8 @@
 
 /** Server simulation rate (Hz). */
 export const SERVER_TICK_HZ = 30;
-/** Rate at which the server sends world snapshots (Hz). */
-export const SNAPSHOT_HZ = 20;
+/** Rate at which the server sends world snapshots (Hz): every tick, so 3 snapshots fit in the interp delay. */
+export const SNAPSHOT_HZ = 30;
 /** Rate at which clients sample and send input (Hz). Each input is one fixed movement step. */
 export const INPUT_HZ = 60;
 /** Fixed movement step length in seconds (one input command). */
@@ -38,4 +38,4 @@ export const RECONNECT_SECONDS = 30;
 /** Max humans in one room (2 teams x 6). */
 export const MAX_ROOM_PLAYERS = MAX_PLAYERS_PER_TEAM * 2;
 /** Lag compensation: furthest the server rewinds hitboxes (ms). */
-export const MAX_REWIND_MS = 200;
+export const MAX_REWIND_MS = 350;

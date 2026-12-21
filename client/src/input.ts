@@ -1,5 +1,5 @@
 import { Btn, SlotKey } from '@yazwar/shared';
-import { settings, type Action } from './ui/settings';
+import { SENS_UNIT, settings, type Action } from './ui/settings';
 
 /**
  * Keyboard + pointer-lock mouse input. Produces the button mask, view angles and weapon-slot requests.
@@ -8,10 +8,10 @@ import { settings, type Action } from './ui/settings';
 export class Input {
   yaw = 0;
   pitch = 0;
-  /** Base radians per pixel at sensitivity 1. */
-  readonly baseSens = 0.0022;
-  /** Multiplier while scoped. */
+  /** Multiplier while scoped (FOV ratio x the player's zoom sensitivity). */
   sensScale = 1;
+  /** Time the pointer was locked: Chrome can report one huge bogus jump right after locking. */
+  private lockedAt = 0;
   private keys = new Set<string>();
   locked = false;
   /** While typing in chat nothing reaches the game. */
@@ -73,15 +73,22 @@ export class Input {
     );
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
+      this.lockedAt = performance.now();
       if (!this.locked) this.keys.clear();
     });
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
-      const s = this.baseSens * settings().sens * this.sensScale;
-      this.mouseDX += e.movementX;
-      this.mouseDY += e.movementY;
-      this.yaw -= e.movementX * s;
-      this.pitch -= e.movementY * s;
+      const dx = e.movementX;
+      const dy = e.movementY;
+      // drop browser glitches: a jump just after locking, or an impossible one at any time
+      const big = Math.abs(dx) + Math.abs(dy);
+      if ((performance.now() - this.lockedAt < 150 && big > 120) || big > 2500) return;
+      const st = settings();
+      const s = SENS_UNIT * st.sens * this.sensScale;
+      this.mouseDX += dx;
+      this.mouseDY += dy;
+      this.yaw -= dx * s;
+      this.pitch -= dy * s * (st.invertY ? -1 : 1);
       const lim = 1.55; // same clamp as the server
       if (this.pitch > lim) this.pitch = lim;
       if (this.pitch < -lim) this.pitch = -lim;
@@ -117,8 +124,21 @@ export class Input {
   }
 
   requestLock(): void {
-    const req = this.canvas.requestPointerLock() as unknown;
-    if (req instanceof Promise) req.catch(() => undefined);
+    // raw input = no OS mouse acceleration (like "raw input" in CS); fall back if the browser refuses
+    const raw = settings().rawInput;
+    const plain = () => {
+      const r = this.canvas.requestPointerLock() as unknown;
+      if (r instanceof Promise) r.catch(() => undefined);
+    };
+    if (!raw) return plain();
+    try {
+      const r = (
+        this.canvas.requestPointerLock as (o?: { unadjustedMovement?: boolean }) => Promise<void> | void
+      ).call(this.canvas, { unadjustedMovement: true });
+      if (r instanceof Promise) r.catch(() => plain());
+    } catch {
+      plain();
+    }
   }
 
   /** Take the pending slot request, resolved against the current/last slots. */

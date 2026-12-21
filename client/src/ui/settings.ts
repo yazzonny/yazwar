@@ -39,8 +39,16 @@ export const DEFAULT_KEYS: Record<Action, string> = {
 export interface Settings {
   name: string;
   color: number;
-  /** Mouse sensitivity multiplier (1 = default). */
+  /** Mouse sensitivity on the CS scale: degrees per mouse count = 0.022 x sens. */
   sens: number;
+  /** Sensitivity multiplier while scoped (1 = same feel as unscoped). */
+  zoomSens: number;
+  /** Invert vertical mouse look. */
+  invertY: boolean;
+  /** Raw mouse input (no OS pointer acceleration) where the browser supports it. */
+  rawInput: boolean;
+  /** Settings format version (2 = CS-scale sensitivity). */
+  v?: number;
   /** Horizontal field of view in degrees (70-110). */
   fov: number;
   volume: number;
@@ -59,6 +67,9 @@ export interface Settings {
   keys: Record<Action, string>;
 }
 
+/** Radians turned per mouse count at sensitivity 1 (0.022 degrees, the scale CS players know). */
+export const SENS_UNIT = (0.022 * Math.PI) / 180;
+
 const PALETTE = [0xe8a33d, 0x3da5e8, 0xe84f3d, 0x5ad16b, 0xb55ae8, 0xe8e23d, 0x3de8c8, 0xe83d9b];
 export const COLORS = PALETTE;
 
@@ -66,7 +77,10 @@ function defaults(): Settings {
   return {
     name: `Lion${Math.floor(100 + Math.random() * 900)}`,
     color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
-    sens: 1,
+    sens: 2,
+    zoomSens: 1,
+    invertY: false,
+    rawInput: true,
     fov: 90,
     volume: 0.7,
     sfx: 1,
@@ -97,6 +111,13 @@ export function settings(): Settings {
             len: Math.round(DEFAULT_CROSS.len * (s.crossSize ?? 1)),
           };
       current = { ...d, ...s, keys: { ...d.keys, ...(s.keys ?? {}) }, cross };
+      if ((s.v ?? 1) < 2) {
+        // old saves used a 6x faster scale: convert, and give untouched defaults the new default
+        const old = typeof s.sens === 'number' ? s.sens : 1;
+        current.sens = old === 1 ? d.sens : Math.round(((old * 0.0022) / SENS_UNIT) * 100) / 100;
+      }
+      current.v = 2;
+      current.sens = Math.min(10, Math.max(0.05, Number(current.sens) || d.sens));
     }
   } catch {
     /* corrupted settings: use defaults */
@@ -109,7 +130,11 @@ export function settings(): Settings {
   return current;
 }
 
+/** Goes up on every save, so per-frame code can cheaply tell that settings changed. */
+export let settingsVersion = 0;
+
 export function saveSettings(s: Settings): void {
+  settingsVersion++;
   current = s;
   localStorage.setItem('yazwar.settings', JSON.stringify(s));
   for (const l of listeners) l(s);

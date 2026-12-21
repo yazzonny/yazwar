@@ -91,6 +91,17 @@ export class ViewModel {
   private armR: Arm;
   private armL: Arm;
   private handR: { group: THREE.Group; wrist: THREE.Vector3 } | null = null;
+  /** Weapons already built with their hands, reused on every switch. */
+  private built = new Map<
+    WeaponModelId,
+    {
+      w: THREE.Group;
+      handR: { group: THREE.Group; wrist: THREE.Vector3 };
+      handL: { group: THREE.Group; wrist: THREE.Vector3 } | null;
+      leftRest: THREE.Vector3;
+      leftRestQ: THREE.Quaternion;
+    }
+  >();
   private handL: { group: THREE.Group; wrist: THREE.Vector3 } | null = null;
   private gloveMat: THREE.Material;
   private tipMat: THREE.Material;
@@ -168,10 +179,13 @@ export class ViewModel {
     if (id === this.modelId) return;
     this.modelId = id;
     if (this.weapon) this.holder.remove(this.weapon);
-    const w = buildWeapon(id);
-    w.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.castShadow = false;
-    });
+    // each weapon is built once with its hands and reused (rebuilding leaked hand geometry every switch)
+    const cached = this.built.get(id);
+    const w = cached?.w ?? buildWeapon(id);
+    if (!cached)
+      w.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.castShadow = false;
+      });
     this.weapon = w;
     this.holder.add(w);
     const m = MUZZLE[id] ?? [0, 0, -0.3];
@@ -184,9 +198,14 @@ export class ViewModel {
 
     // hands wrapped around this weapon's grip and handguard
     const hold = WEAPON_HOLDS[id];
-    this.handR = this.makeHand(hold.right, w);
+    this.handR = cached?.handR ?? this.makeHand(hold.right, w);
     if (hold.left) {
-      this.handL = this.makeHand(hold.left, w);
+      this.handL = cached?.handL ?? this.makeHand(hold.left, w);
+      if (cached) {
+        // back to the hand's resting grip (it may have been left mid-reload)
+        this.handL.group.position.copy(cached.leftRest);
+        this.handL.group.quaternion.copy(cached.leftRestQ);
+      }
       this.leftRest.copy(this.handL.group.position);
       this.leftRestQ.copy(this.handL.group.quaternion);
       this.hasLeftMag = !!hold.mag;
@@ -196,6 +215,14 @@ export class ViewModel {
         poseQuaternion(magPose, this.leftMagQ);
       }
     } else this.handL = null;
+    if (!cached)
+      this.built.set(id, {
+        w,
+        handR: this.handR,
+        handL: this.handL,
+        leftRest: this.leftRest.clone(),
+        leftRestQ: this.leftRestQ.clone(),
+      });
     this.armL.group.visible = !!this.handL;
     this.deploy = 0;
     this.slash = 1;

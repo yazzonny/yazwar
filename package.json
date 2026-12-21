@@ -2,7 +2,7 @@
   "name": "yazwar",
   "version": "0.1.0",
   "private": true,
-  "description": "YAZWAR — browser multiplayer tactical FPS",
+  "description": "YAZWAR \u2014 browser multiplayer tactical FPS",
   "workspaces": [
     "shared",
     "server",
@@ -21,7 +21,8 @@
     "test:combat": "node scripts/combat-test.mjs && node scripts/pvp-test.mjs",
     "test:sim": "tsx server/src/sim.ts",
     "test:soak": "tsx server/src/sim.ts --soak",
-    "test:fuzz": "node scripts/fuzz-test.mjs"
+    "test:fuzz": "node scripts/fuzz-test.mjs",
+    "test:net": "node scripts/net-test.mjs"
   },
   "engines": {
     "node": ">=20"

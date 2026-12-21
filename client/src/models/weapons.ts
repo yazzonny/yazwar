@@ -70,7 +70,25 @@ const DARK = 0x1c1e22;
 const WOOD = 0x8a4a22;
 const WOOD_DARK = 0x6b3818;
 
+/** Built once per weapon; every request gets a light copy sharing geometry and materials. */
+const templates = new Map<WeaponModelId, THREE.Group>();
+
+/**
+ * A weapon model. Copies share the template's geometry and materials, so switching weapons (players and
+ * bots do it all the time) costs no new GPU uploads and leaks nothing.
+ */
 export function buildWeapon(id: WeaponModelId): THREE.Group {
+  let t = templates.get(id);
+  if (!t) {
+    t = buildWeaponModel(id);
+    // the template lives for the whole session: its copies must never free the shared geometry
+    t.traverse((o) => delete o.userData.ownsGeometry);
+    templates.set(id, t);
+  }
+  return t.clone(true);
+}
+
+function buildWeaponModel(id: WeaponModelId): THREE.Group {
   const g = new THREE.Group();
   g.name = `weapon:${id}`;
   switch (id) {

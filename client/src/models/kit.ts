@@ -288,7 +288,7 @@ export function taper(
 ): THREE.Mesh {
   const g = cached(`t|${rTop}|${rBottom}|${h}`, () => {
     // capped with half-spheres so joints look rounded
-    const parts = new THREE.CylinderGeometry(rTop, rBottom, h, 18, 1, false);
+    const parts = new THREE.CylinderGeometry(rTop, rBottom, h, 12, 1, false);
     return parts;
   });
   const m = new THREE.Mesh(g, typeof material === 'number' ? mat(material) : material);
@@ -314,7 +314,7 @@ export function sphere(
   sy = 1,
   sz = 1,
 ): THREE.Mesh {
-  const g = cached(`s|${r}`, () => new THREE.SphereGeometry(r, 20, 14));
+  const g = cached(`s|${r}`, () => new THREE.SphereGeometry(r, 14, 9));
   const m = new THREE.Mesh(g, typeof material === 'number' ? mat(material) : material);
   m.position.set(x, y, z);
   m.scale.set(sx, sy, sz);
@@ -337,7 +337,7 @@ export function dome(
 ): THREE.Mesh {
   const g = cached(
     `d|${r}|${cut}`,
-    () => new THREE.SphereGeometry(r, 22, 12, 0, Math.PI * 2, 0, Math.PI * cut),
+    () => new THREE.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI * cut),
   );
   const m = new THREE.Mesh(g, typeof material === 'number' ? mat(material) : material);
   m.position.set(x, y, z);
@@ -360,7 +360,7 @@ export function tube(
 ): THREE.Mesh {
   const g = cached(
     `u|${rTop}|${rBottom}|${h}`,
-    () => new THREE.CylinderGeometry(rTop, rBottom, h, 20, 1, true),
+    () => new THREE.CylinderGeometry(rTop, rBottom, h, 14, 1, true),
   );
   const mt = typeof material === 'number' ? mat(material) : material;
   (mt as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
@@ -371,43 +371,96 @@ export function tube(
   return m;
 }
 
+/** Shared vertex-colour materials, one per "look" (texture, roughness, metalness, glow...). */
+const lookCache = new Map<string, THREE.MeshStandardMaterial>();
+
+function lookKey(m: THREE.MeshStandardMaterial): string {
+  const id = (t: THREE.Texture | null) => (t ? t.uuid : '-');
+  return [
+    m.type,
+    id(m.map),
+    id(m.normalMap),
+    id(m.roughnessMap),
+    id(m.metalnessMap),
+    m.roughness.toFixed(2),
+    m.metalness.toFixed(2),
+    m.emissive.getHexString(),
+    m.emissiveIntensity.toFixed(2),
+    m.transparent ? `t${m.opacity.toFixed(2)}` : 'o',
+    m.side,
+    m.alphaTest,
+    (m as THREE.MeshPhysicalMaterial).clearcoat ?? 0,
+  ].join('|');
+}
+
+/** One shared material for a look; the per-part colour lives in the vertex colours. */
+function lookMaterial(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const key = lookKey(m);
+  let out = lookCache.get(key);
+  if (!out) {
+    out = m.clone();
+    out.color.set(0xffffff);
+    out.vertexColors = true;
+    lookCache.set(key, out);
+  }
+  return out;
+}
+
 /**
- * Merge the static meshes directly under each group into one mesh per material (keeps sub-groups, so
- * animated limbs still move). Cuts draw calls per character from ~80 to ~25.
+ * Merge the static meshes directly under each group (keeps sub-groups, so animated limbs still move).
+ * Parts that differ only in colour share one mesh: the colour is baked into vertex colours, so a whole
+ * character is a handful of draw calls instead of ~50 (this matters 4-5x per frame with shadows + AO).
  */
 export function mergeStatic(root: THREE.Object3D): void {
   const groups: THREE.Object3D[] = [];
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) groups.push(o);
   });
+  const tmp = new THREE.Color();
   for (const g of groups) {
-    const byMat = new Map<THREE.Material, THREE.Mesh[]>();
+    const byLook = new Map<string, { material: THREE.Material; meshes: THREE.Mesh[] }>();
     for (const c of g.children) {
       if (!(c instanceof THREE.Mesh) || c.children.length > 0 || Array.isArray(c.material)) continue;
-      let list = byMat.get(c.material);
-      if (!list) byMat.set(c.material, (list = []));
-      list.push(c);
+      if (c.userData.keep) continue; // referenced by code (toggled/animated on its own)
+      const m = c.material as THREE.Material;
+      const std = (m as THREE.MeshStandardMaterial).isMeshStandardMaterial && !m.vertexColors;
+      const key = std ? lookKey(m as THREE.MeshStandardMaterial) : `own:${m.uuid}`;
+      let entry = byLook.get(key);
+      if (!entry) {
+        entry = { material: std ? lookMaterial(m as THREE.MeshStandardMaterial) : m, meshes: [] };
+        byLook.set(key, entry);
+      }
+      entry.meshes.push(c);
     }
-    for (const [material, meshes] of byMat) {
-      if (meshes.length < 2) continue;
+    for (const { material, meshes } of byLook.values()) {
+      const vertexColored = (material as THREE.MeshStandardMaterial).vertexColors === true;
+      if (meshes.length < 2 && !vertexColored) continue;
       const geos = meshes.map((m) => {
         m.updateMatrix();
-        let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
         for (const name of Object.keys(geo.attributes))
           if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+        const n = geo.getAttribute('position').count;
         if (!geo.getAttribute('uv'))
-          geo.setAttribute(
-            'uv',
-            new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 2), 2),
-          );
-        geo = geo.applyMatrix4(m.matrix);
-        return geo;
+          geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+        if (vertexColored) {
+          tmp.copy((m.material as THREE.MeshStandardMaterial).color); // linear working colour
+          const col = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) {
+            col[i * 3] = tmp.r;
+            col[i * 3 + 1] = tmp.g;
+            col[i * 3 + 2] = tmp.b;
+          }
+          geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        }
+        return geo.applyMatrix4(m.matrix);
       });
       const merged = mergeGeometries(geos, false);
       geos.forEach((x) => x.dispose());
       if (!merged) continue;
       for (const m of meshes) g.remove(m);
       const mesh = new THREE.Mesh(merged, material);
+      mesh.userData.ownsGeometry = true; // safe to dispose with its model
       mesh.castShadow = true;
       g.add(mesh);
     }

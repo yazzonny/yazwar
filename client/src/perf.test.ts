@@ -42,3 +42,26 @@ describe('PerfScaler', () => {
     expect(p.tick(5, true)).toBe(false);
   });
 });
+
+describe('PerfScaler effect fallback', () => {
+  it('switches off effects one by one when still slow at the smallest scale, and never more than 3', () => {
+    const levels: number[] = [];
+    const p = new PerfScaler(
+      () => {},
+      (l) => levels.push(l),
+    );
+    run(p, 20, 120);
+    expect(p.scale).toBeCloseTo(MIN_SCALE, 5);
+    expect(levels).toEqual([1, 2, 3]);
+  });
+
+  it('does not touch effects when the game is smooth', () => {
+    const levels: number[] = [];
+    const p = new PerfScaler(
+      () => {},
+      (l) => levels.push(l),
+    );
+    run(p, 60, 60);
+    expect(levels).toEqual([]);
+  });
+});

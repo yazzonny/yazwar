@@ -108,7 +108,20 @@ const http = createServer((req, res) => {
 });
 
 // ---------------- WebSocket ----------------
-const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({
+  server: http,
+  path: '/ws',
+  maxPayload: 16 * 1024,
+  // Snapshots repeat the same keys and names 30 times a second: deflate with a shared window cuts them
+  // to a fraction (less data = less delay on slow connections). Small window keeps memory per player low.
+  perMessageDeflate: {
+    threshold: 256,
+    zlibDeflateOptions: { level: 3, memLevel: 7 },
+    serverMaxWindowBits: 13,
+    clientNoContextTakeover: true,
+    concurrencyLimit: 16,
+  },
+});
 
 function send(ws: WebSocket, msg: ServerMsg): void {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));

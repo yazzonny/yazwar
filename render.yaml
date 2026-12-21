@@ -4,5 +4,7 @@ services:
     name: yazwar
     runtime: docker
     plan: free
+    # closest Render region to the Middle East (the default, Oregon, adds ~150 ms of ping)
+    region: frankfurt
     healthCheckPath: /health
     autoDeploy: true

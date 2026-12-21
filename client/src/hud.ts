@@ -1,7 +1,7 @@
 import { WEAPONS, type Team, type WeaponId } from '@yazwar/shared';
 import { applyCrosshair, crosshairMarkup } from './ui/crosshair';
 import { t } from './ui/i18n';
-import { settings } from './ui/settings';
+import { settings, settingsVersion } from './ui/settings';
 
 function weaponName(id: string): string {
   const d = (WEAPONS as Record<string, { nameEn: string }>)[id];
@@ -77,13 +77,20 @@ export class Hud {
   setCrosshair(spreadPx: number, visible: boolean): void {
     this.cross.classList.toggle('hidden', !visible);
     const c = settings().cross;
-    const key = `${Math.round(spreadPx)}|${JSON.stringify(c)}`;
+    const px = Math.round(spreadPx);
+    // only rebuild when the spread moved a pixel or settings were saved (no per-frame JSON)
+    if (px === this.crossPx && settingsVersion === this.crossVer) return;
+    this.crossPx = px;
+    this.crossVer = settingsVersion;
+    const key = `${px}|${JSON.stringify(c)}`;
     if (key !== this.crossKey) {
       this.crossKey = key;
       applyCrosshair(this.cross, c, spreadPx);
     }
   }
   private crossKey = '';
+  private crossPx = -1;
+  private crossVer = -1;
 
   setScope(on: boolean): void {
     this.scope.classList.toggle('on', on);
@@ -149,8 +156,10 @@ export class Hud {
   setDeath(on: boolean, by: string, seconds: number): void {
     this.death.classList.toggle('on', on);
     if (!on) return;
-    this.deathBy.textContent = by ? `${t('killed_by')} ${by}` : '';
-    this.deathTimer.textContent = seconds > 0 ? `${t('respawn_in')} ${Math.ceil(seconds)} ${t('sec')}` : '';
+    const byText = by ? `${t('killed_by')} ${by}` : '';
+    const timerText = seconds > 0 ? `${t('respawn_in')} ${Math.ceil(seconds)} ${t('sec')}` : '';
+    if (this.deathBy.textContent !== byText) this.deathBy.textContent = byText;
+    if (this.deathTimer.textContent !== timerText) this.deathTimer.textContent = timerText;
   }
 
   update(dt: number): void {

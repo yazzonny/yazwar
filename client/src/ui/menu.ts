@@ -225,14 +225,74 @@ export function settingsForm(onClose: () => void): HTMLElement {
     row.append(r, v);
     form.appendChild(row);
   };
+  // Mouse sensitivity: CS scale, slider + exact number box kept in sync
+  {
+    const row = el('div', 'set-row sens-row');
+    row.appendChild(el('span', '', t('sensitivity')));
+    const r = el('input');
+    r.type = 'range';
+    r.min = '0.1';
+    r.max = '10';
+    r.step = '0.05';
+    r.value = String(s.sens);
+    const n = el('input', 'sens-num');
+    n.type = 'number';
+    n.min = '0.05';
+    n.max = '10';
+    n.step = '0.01';
+    n.value = String(s.sens);
+    r.oninput = () => {
+      s.sens = Number(r.value);
+      n.value = String(s.sens);
+    };
+    n.oninput = () => {
+      const v = Number(n.value);
+      if (Number.isFinite(v) && v >= 0.05 && v <= 10) {
+        s.sens = v;
+        r.value = String(v);
+      }
+    };
+    row.append(r, n);
+    form.appendChild(row);
+    form.appendChild(el('div', 'set-note', t('sens_note')));
+  }
   slider(
-    t('sensitivity'),
-    0.2,
-    3,
+    t('zoom_sens'),
+    0.3,
+    2,
     0.05,
-    () => s.sens,
-    (v) => (s.sens = v),
+    () => s.zoomSens,
+    (v) => (s.zoomSens = v),
   );
+  {
+    const toggle = (label: string, get: () => boolean, set: (v: boolean) => void): void => {
+      const row = el('div', 'set-row');
+      row.appendChild(el('span', '', label));
+      const chips = el('div', 'chips');
+      for (const v of [true, false]) {
+        const b = el('button', `chip ${get() === v ? 'on' : ''}`, t(v ? 'on' : 'off'));
+        b.onclick = (e) => {
+          e.preventDefault();
+          set(v);
+          chips.querySelectorAll('.chip').forEach((x) => x.classList.remove('on'));
+          b.classList.add('on');
+        };
+        chips.appendChild(b);
+      }
+      row.appendChild(chips);
+      form.appendChild(row);
+    };
+    toggle(
+      t('raw_input'),
+      () => s.rawInput,
+      (v) => (s.rawInput = v),
+    );
+    toggle(
+      t('invert_y'),
+      () => s.invertY,
+      (v) => (s.invertY = v),
+    );
+  }
   slider(
     t('fov'),
     70,
@@ -337,7 +397,16 @@ export function settingsForm(onClose: () => void): HTMLElement {
   const row = el('div', 'menu-actions');
   const reset = el('button', 'menu-btn', t('reset'));
   reset.onclick = () => {
-    saveSettings({ ...s, keys: { ...DEFAULT_KEYS }, sens: 1, fov: 90, cross: { ...DEFAULT_CROSS } });
+    saveSettings({
+      ...s,
+      keys: { ...DEFAULT_KEYS },
+      sens: 2,
+      zoomSens: 1,
+      invertY: false,
+      rawInput: true,
+      fov: 90,
+      cross: { ...DEFAULT_CROSS },
+    });
     onClose();
   };
   const back = el('button', 'menu-btn', t('back'));

@@ -63,10 +63,14 @@ body.in-match #info {
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  overflow-y: auto;
   background: radial-gradient(#0006, #000c);
   cursor: pointer;
+}
+#overlay > * {
+  margin: auto;
 }
 #overlay.hidden {
   display: none;
@@ -297,7 +301,9 @@ body.in-match #info {
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: center;
+  /* the card centres itself with auto margins: when it is taller than the screen it starts at the top
+     and scrolls (align-items: center would push its top off-screen where it can't be reached) */
+  align-items: flex-start;
   justify-content: center;
   background:
     radial-gradient(ellipse at 30% 20%, #3b2a14cc, transparent 60%),
@@ -312,7 +318,7 @@ body.in-match #info {
   border: 1px solid #e8a33d44;
   border-radius: 16px;
   box-shadow: 0 20px 60px #000a;
-  margin: 20px 0;
+  margin: auto;
 }
 .menu-title {
   text-align: center;
@@ -1185,7 +1191,9 @@ body.in-match #info {
   top: 8px;
   right: 10px;
   z-index: 6;
-  font: 600 12px/1 ui-monospace, monospace;
+  font:
+    600 12px/1 ui-monospace,
+    monospace;
   direction: ltr;
   unicode-bidi: isolate;
   color: #cfe8c8;
@@ -1196,4 +1204,20 @@ body.in-match #info {
 }
 #fps.slow {
   color: #ffb070;
+}
+
+.sens-row input[type='range'] {
+  flex: 1;
+}
+.sens-num {
+  width: 72px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid #3a4252;
+  background: #10141c;
+  color: #f0e2c4;
+  font:
+    600 14px/1 ui-monospace,
+    monospace;
+  text-align: center;
 }

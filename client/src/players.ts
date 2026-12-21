@@ -14,6 +14,9 @@ interface Sample {
   x: number;
   y: number;
   z: number;
+  vx: number;
+  vy: number;
+  vz: number;
   yaw: number;
   pitch: number;
 }
@@ -50,7 +53,17 @@ export class RemotePlayer {
   }
 
   push(s: PlayerSnapshot, time: number): void {
-    this.samples.push({ time, x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch });
+    this.samples.push({
+      time,
+      x: s.x,
+      y: s.y,
+      z: s.z,
+      vx: s.vx,
+      vy: s.vy,
+      vz: s.vz,
+      yaw: s.yaw,
+      pitch: s.pitch,
+    });
     if (this.samples.length > 30) this.samples.shift();
     if (s.weapon !== this.weapon) {
       this.weapon = s.weapon;
@@ -72,8 +85,16 @@ export class RemotePlayer {
     let a = s[0];
     let b = s[s.length - 1];
     if (renderTime <= a.time) b = a;
-    else if (renderTime >= b.time) a = b;
-    else {
+    else if (renderTime >= b.time) {
+      // the next snapshot is late (network jitter): keep moving on the last velocity for a short while
+      // instead of freezing and then jumping
+      const ahead = Math.min(renderTime - b.time, MAX_EXTRAPOLATE_MS) / 1000;
+      this.group.position.set(b.x + b.vx * ahead, b.y + Math.max(0, b.vy) * ahead, b.z + b.vz * ahead);
+      this.group.rotation.y = b.yaw;
+      this.pitch = b.pitch;
+      this.model.setAim(this.pitch);
+      return;
+    } else {
       for (let i = 0; i < s.length - 1; i++) {
         if (s[i].time <= renderTime && s[i + 1].time >= renderTime) {
           a = s[i];
@@ -111,7 +132,8 @@ export class RemotePlayer {
 
   dispose(): void {
     this.group.traverse((o) => {
-      // Character meshes share cached geometry/materials; only the name tag owns its resources.
+      // Materials are shared; merged body geometry belongs to this model only (weapons are shared copies).
+      if (o instanceof THREE.Mesh && o.userData.ownsGeometry) o.geometry.dispose();
       if (o instanceof THREE.Sprite) {
         o.material.map?.dispose();
         o.material.dispose();
@@ -121,6 +143,14 @@ export class RemotePlayer {
 }
 
 let numCounter = 0;
+
+/** How far past the newest snapshot a remote player keeps moving before it stops (ms). */
+const MAX_EXTRAPOLATE_MS = 120;
+
+/** Wall-clock milliseconds from a monotonic source (never jumps backwards). */
+function clock(): number {
+  return performance.timeOrigin + performance.now();
+}
 
 function lerpAngle(a: number, b: number, t: number): number {
   let d = b - a;
@@ -154,14 +184,23 @@ export class RemotePlayers {
   private map = new Map<string, RemotePlayer>();
   /** Estimated (serverTime - localTime) in ms. */
   private clockOffset: number | null = null;
+  private lastIngest = 0;
 
   constructor(private readonly scene: THREE.Scene) {}
 
   ingest(players: PlayerSnapshot[], serverTime: number, selfId: string): void {
     // offset = clock difference minus this snapshot's network delay, so the LARGEST offset seen is the
     // least-delayed snapshot. Keep that, and let it sink slowly (2 ms per snapshot) to follow clock drift.
-    const offset = serverTime - Date.now();
-    this.clockOffset = this.clockOffset === null ? offset : Math.max(offset, this.clockOffset - 2);
+    // Monotonic local clock (Date.now() can jump when the system clock syncs). The estimate sinks by
+    // 10 ms per second of real time, so it follows drift without wobbling with every snapshot's jitter.
+    const now = clock();
+    const offset = serverTime - now;
+    if (this.clockOffset === null) this.clockOffset = offset;
+    else {
+      const sink = ((now - this.lastIngest) / 1000) * 10;
+      this.clockOffset = Math.max(offset, this.clockOffset - sink);
+    }
+    this.lastIngest = now;
 
     const seen = new Set<string>();
     for (const p of players) {
@@ -186,7 +225,7 @@ export class RemotePlayers {
 
   update(dt: number): void {
     if (this.clockOffset === null) return;
-    const renderTime = Date.now() + this.clockOffset - INTERP_DELAY_MS;
+    const renderTime = clock() + this.clockOffset - INTERP_DELAY_MS;
     for (const rp of this.map.values()) {
       rp.update(renderTime);
       rp.animate(dt);
@@ -203,7 +242,7 @@ export class RemotePlayers {
 
   /** Server clock estimate (ms) of the world being displayed. */
   viewTime(): number | undefined {
-    return this.clockOffset === null ? undefined : Date.now() + this.clockOffset - INTERP_DELAY_MS;
+    return this.clockOffset === null ? undefined : clock() + this.clockOffset - INTERP_DELAY_MS;
   }
 
   ids(): string[] {

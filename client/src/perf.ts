@@ -22,7 +22,19 @@ export class PerfScaler {
   private failedAt = Infinity;
   private failedTime = 0;
 
-  constructor(private readonly apply: (scale: number) => void) {}
+  /** How many heavy effects were switched off (0 = none). Only goes up, so the picture never flickers. */
+  degraded = 0;
+  private slowAtMin = 0;
+
+  /**
+   * `apply` sets the render scale; `degrade(level)` switches off the next heavy effect when the game is
+   * still slow at the smallest scale (1 = ambient occlusion, 2 = shadows, 3 = glow).
+   */
+  constructor(
+    private readonly apply: (scale: number) => void,
+    private readonly degrade: (level: number) => void = () => {},
+    private readonly maxDegrade = 3,
+  ) {}
 
   /** Call once per rendered frame with the real (unclamped) frame time. Returns true when fps updated. */
   tick(rawDt: number, enabled: boolean): boolean {
@@ -44,6 +56,17 @@ export class PerfScaler {
       this.settle--;
       return true;
     }
+    if (this.fps < LOW_FPS && this.scale <= MIN_SCALE + 1e-3) {
+      // smallest resolution and still slow for 3 s: switch off the next effect
+      if (++this.slowAtMin >= 3 && this.degraded < this.maxDegrade) {
+        this.degraded++;
+        this.degrade(this.degraded);
+        this.slowAtMin = 0;
+        this.settle = 2;
+      }
+      return true;
+    }
+    this.slowAtMin = 0;
     if (this.fps < LOW_FPS && this.scale > MIN_SCALE + 1e-3) {
       this.failedAt = this.scale;
       this.failedTime = 30;

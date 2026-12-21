@@ -220,6 +220,7 @@ export function buildMapView(
       l.color.set(t.sunColor);
       l.intensity = t.sunIntensity * 1.5;
       l.visible = true;
+      l.castShadow = !shadowsOff.has(camera);
     }
     csm.maxFar = map.half * 2.4;
     csm.updateFrustums();
@@ -511,6 +512,14 @@ function bakeGrime(
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
 }
 
+/** Performance fallback: stop the sun cascades from casting shadows for this camera (for the session). */
+export function disableShadows(camera: THREE.Camera): void {
+  const c = csmByCamera.get(camera);
+  if (c) for (const l of c.lights) l.castShadow = false;
+  shadowsOff.add(camera);
+}
+const shadowsOff = new WeakSet<THREE.Camera>();
+
 /** One set of shadow cascades per camera, reused across map loads. */
 const csmByCamera = new WeakMap<THREE.Camera, CSM>();
 /** Materials already wired to the cascades. */
@@ -521,7 +530,7 @@ function sharedCSM(scene: THREE.Scene, camera: THREE.PerspectiveCamera, quality:
     c = new CSM({
       camera,
       parent: scene,
-      cascades: quality === 'high' ? 4 : 3,
+      cascades: quality === 'high' ? 3 : 2,
       maxFar: half * 2.4,
       mode: 'practical',
       shadowMapSize: quality === 'high' ? 4096 : 2048,

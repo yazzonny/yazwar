@@ -50,7 +50,7 @@ export class Post {
     const s = this.shafts;
     if (!s) return;
     const cam = this.camera as THREE.PerspectiveCamera;
-    if (!this.sunDir) {
+    if (!this.sunDir || this.glowOff) {
       s.enabled = false;
       return;
     }
@@ -127,6 +127,19 @@ export class Post {
   }
 
   /** Bloom strength (e.g. stronger in dark maps with neon). */
+  /** Turn the ambient-occlusion pass off (performance fallback). */
+  disableAO(): void {
+    if (this.gtao) this.gtao.enabled = false;
+  }
+
+  /** Turn bloom and sun shafts off (performance fallback). */
+  disableGlow(): void {
+    if (this.bloom) this.bloom.enabled = false;
+    if (this.shafts) this.shafts.enabled = false;
+    this.glowOff = true;
+  }
+  private glowOff = false;
+
   setBloom(strength: number): void {
     if (this.bloom) this.bloom.strength = strength;
   }

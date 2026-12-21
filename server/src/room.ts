@@ -145,6 +145,9 @@ export class Room {
   private tick = 0;
   private timer: NodeJS.Timeout | null = null;
   private readonly snapshotEvery = Math.max(1, Math.round(SERVER_TICK_HZ / SNAPSHOT_HZ));
+  /** True while start()'s loop runs several ticks in a row; snapshots wait for the last one. */
+  private batching = false;
+  private snapshotDue = false;
   private nextId = 1;
   map: GameMap;
   world: CollisionWorld;
@@ -201,6 +204,8 @@ export class Room {
       last = now;
       // catch up if the event loop was late, but never spiral
       let steps = 0;
+      this.batching = true;
+      this.snapshotDue = false;
       while (acc >= intervalMs && steps < 5) {
         try {
           this.update(intervalMs / 1000);
@@ -212,12 +217,22 @@ export class Room {
           if (this.errors > 20) {
             console.error(`[room ${this.code}] too many errors, closing the room`);
             this.broadcast({ t: 'error', message: 'room_crashed' });
+            this.batching = false;
             this.onEmpty(this);
             return;
           }
         }
         acc -= intervalMs;
         steps++;
+      }
+      this.batching = false;
+      if (this.snapshotDue) {
+        this.snapshotDue = false;
+        try {
+          this.broadcastSnapshot();
+        } catch (e) {
+          console.error(`[room ${this.code}] snapshot error:`, e);
+        }
       }
       if (steps === 5) acc = 0;
     }, intervalMs / 2);
@@ -711,7 +726,11 @@ export class Room {
       }
     }
     this.recordHistory(now);
-    if (this.tick % this.snapshotEvery === 0) this.broadcastSnapshot();
+    if (this.tick % this.snapshotEvery === 0) {
+      // inside a catch-up burst only the last tick sends (older snapshots would arrive stale, back-to-back)
+      if (this.batching) this.snapshotDue = true;
+      else this.broadcastSnapshot();
+    }
     if (now - this.lastBoard > 1000) {
       this.lastBoard = now;
       this.broadcastBoard();

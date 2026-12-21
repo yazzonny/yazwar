@@ -54,19 +54,24 @@ export class RoundHud {
         <div class="rd">${t('round')} ${g.round}${g.phase === 'buy' ? ` · ${t('buy_time')}` : ''}</div>`;
     }
     this.money.style.display = money === null ? 'none' : '';
-    if (money !== null)
+    const moneyKey = `${money}|${hasCore}`;
+    if (money !== null && moneyKey !== this.moneyKey) {
+      this.moneyKey = moneyKey;
       this.money.innerHTML = `$${money}${hasCore ? ' <span class="core-icon" title="Core">◆</span>' : ''}`;
+    }
     const prog = g.core.defuse ?? g.core.plant;
     if (prog && prog > 0) {
       this.progress.style.display = '';
-      (this.progress.querySelector('.label') as HTMLElement).textContent = g.core.defuse
-        ? t('defusing')
-        : t('planting');
+      const label = g.core.defuse ? t('defusing') : t('planting');
+      const labelEl = this.progress.querySelector('.label') as HTMLElement;
+      if (labelEl.textContent !== label) labelEl.textContent = label;
       (this.progress.querySelector('i') as HTMLElement).style.width = `${Math.min(100, prog * 100)}%`;
     } else this.progress.style.display = 'none';
     this.setHint(hint);
     void selfTeam;
   }
+
+  private moneyKey = '';
 
   private setHint(h: string): void {
     if (this.hint.textContent !== h) this.hint.textContent = h;

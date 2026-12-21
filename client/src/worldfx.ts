@@ -112,10 +112,42 @@ export class WorldFx {
     }
     for (const [id, e] of this.smokes) {
       if (!seenS.has(id)) {
-        this.scene.remove(e.group);
+        this.removeSmoke(e.group);
         this.smokes.delete(id);
       }
     }
+  }
+
+  /** Smoke sprites each own a material: free them with the cloud. */
+  private removeSmoke(g: THREE.Group): void {
+    this.scene.remove(g);
+    for (const c of g.children) ((c as THREE.Sprite).material as THREE.Material).dispose();
+  }
+
+  /**
+   * Shader warm-up: show one of everything that otherwise appears mid-match for the first time (Core,
+   * smoke cloud, grenades) far out of sight. Returns the clean-up to call after compiling.
+   */
+  prepareWarmUp(): () => void {
+    const far = new THREE.Vector3(0, -500, 0);
+    const wasVisible = this.core.visible;
+    const corePos = this.core.position.clone();
+    this.core.visible = true;
+    this.core.position.copy(far);
+    const smoke = this.smokeCloud(far.x, far.y, far.z);
+    for (const c of smoke.children) ((c as THREE.Sprite).material as THREE.SpriteMaterial).opacity = 0.5;
+    const nades = (['rumman', 'barq', 'dabab'] as const).map((g) => {
+      const m = grenadeMesh(g);
+      m.position.copy(far);
+      this.scene.add(m);
+      return m;
+    });
+    return () => {
+      this.core.visible = wasVisible;
+      this.core.position.copy(corePos);
+      this.removeSmoke(smoke);
+      for (const m of nades) this.scene.remove(m);
+    };
   }
 
   private smokeCloud(x: number, y: number, z: number): THREE.Group {
@@ -221,7 +253,7 @@ export class WorldFx {
     for (const e of this.items.values()) this.scene.remove(e.mesh);
     this.items.clear();
     for (const e of this.nades.values()) this.scene.remove(e.mesh);
-    for (const e of this.smokes.values()) this.scene.remove(e.group);
+    for (const e of this.smokes.values()) this.removeSmoke(e.group);
     this.nades.clear();
     this.smokes.clear();
     this.core.visible = false;

@@ -43,8 +43,9 @@ import { Sound } from './audio';
 import { Effects } from './effects';
 import { Hud } from './hud';
 import { Input } from './input';
-import { buildMapView, type MapView, type Quality } from './map/render';
-import { modelFor } from './models/weapons';
+import { buildMapView, disableShadows, type MapView, type Quality } from './map/render';
+import { WEAPON_MODEL_INFO, buildWeapon, modelFor, type WeaponModelId } from './models/weapons';
+import { CharacterModel } from './models/character';
 import { Net } from './net';
 import { RemotePlayers, TEAM_COLORS, type RemotePlayer } from './players';
 import { Post } from './post';
@@ -76,11 +77,20 @@ const mapNameEl = document.getElementById('map-name') as HTMLSpanElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const basePixelRatio = Math.min(window.devicePixelRatio, 2);
 renderer.setPixelRatio(basePixelRatio);
+renderer.info.autoReset = false; // counted per whole frame (all passes), reset in frame()
 const fpsEl = document.getElementById('fps') as HTMLDivElement;
-const perf = new PerfScaler((scale) => {
-  renderer.setPixelRatio(basePixelRatio * scale);
-  resize();
-});
+const perf = new PerfScaler(
+  (scale) => {
+    renderer.setPixelRatio(basePixelRatio * scale);
+    resize();
+  },
+  (level) => {
+    if (level === 1) post.disableAO();
+    else if (level === 2) disableShadows(camera);
+    else post.disableGlow();
+    console.info(`[perf] still slow at the lowest resolution: effect level ${level} switched off`);
+  },
+);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 1500);
 camera.rotation.order = 'YXZ';
@@ -128,6 +138,10 @@ const buyMenu = new BuyMenu((m) => {
 });
 const chat = new Chat(send, (on) => (input.typing = on));
 let vm: ViewModel | null = null;
+/** Prediction health, for tests and the debug hook. */
+const netStats = { snaps: 0, corrections: 0, maxError: 0 };
+/** Visual offset left by a prediction correction; decays to zero every frame. */
+const smoothErr = new THREE.Vector3();
 const self = createMoveState();
 let selfId = '';
 let selfTeam: Team | null = null;
@@ -185,7 +199,11 @@ function lockPointer(): void {
   input.requestLock();
 }
 
-overlay.addEventListener('click', () => lockPointer());
+overlay.addEventListener('click', (e) => {
+  // clicks on settings controls (sliders, number boxes, chips) must not start the game mid-adjustment
+  if ((e.target as HTMLElement).closest('.settings, input, select, textarea, label, .chips')) return;
+  lockPointer();
+});
 input.onGesture = () => sound.unlock();
 let uiOpen = false; // buy menu: pointer unlocked on purpose
 document.addEventListener('pointerlockchange', () => {
@@ -268,6 +286,41 @@ function loadMap(id: string): void {
   ambience.setMap(map.id);
   radar.setMap(map);
   fx.reset();
+  warmUp();
+}
+
+/**
+ * Compile every shader the match can need (all weapons, both teams) while the map loads, so a gun or
+ * a player appearing for the first time never freezes the game for a moment mid-fight.
+ */
+function warmUp(): void {
+  const t0 = performance.now();
+  const g = new THREE.Group();
+  for (const id of Object.keys(WEAPON_MODEL_INFO) as WeaponModelId[]) g.add(buildWeapon(id));
+  for (const team of ['saqr', 'aqrab'] as const) g.add(new CharacterModel(team).root);
+  g.position.copy(camera.position);
+  scene.add(g);
+  // effects too (far below the map, they fade out on their own)
+  const far = new THREE.Vector3(0, -500, 0);
+  const up = new THREE.Vector3(0, 1, 0);
+  effects.explosion(far, 1);
+  effects.muzzleFlash(far, up, false);
+  effects.muzzleSmoke(far, up, true);
+  effects.impact(far, up, true);
+  effects.impact(far, up, false);
+  effects.blood(far, up, true);
+  effects.decal(far, up);
+  effects.tracer(far, far.clone().add(up), 1);
+  const undoFx = fx.prepareWarmUp();
+  mapView?.update(); // wires the new materials to the shadow cascades before compiling
+  renderer.compile(scene, camera);
+  if (vm) renderer.compile(vm.scene, vm.camera);
+  undoFx();
+  scene.remove(g);
+  g.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.userData.ownsGeometry) o.geometry.dispose();
+  });
+  console.info(`[warm-up] shaders ready in ${Math.round(performance.now() - t0)} ms`);
 }
 
 function renderLobby(): void {
@@ -303,7 +356,8 @@ net.on((msg) => {
     }
     case 'snap': {
       remotes.ingest(msg.players, msg.time, selfId);
-      countEl.textContent = String(msg.players.filter((p) => !p.bot).length);
+      const countText = String(msg.players.filter((p) => !p.bot).length);
+      if (countEl.textContent !== countText) countEl.textContent = countText;
       for (const p of msg.players) names.set(p.id, { name: p.name, team: p.team });
       game = msg.game ?? null;
       fx.ingest(msg);
@@ -316,6 +370,14 @@ net.on((msg) => {
           teamEl.textContent = `${t(me.team)} · ${me.team === ATTACKERS ? t('attackers') : t('defenders')}`;
           teamEl.style.color = TEAM_COLORS[me.team];
           vm = new ViewModel(me.team);
+          {
+            // compile every first-person weapon now, not on the first switch mid-fight
+            const all = new THREE.Group();
+            for (const id of Object.keys(WEAPON_MODEL_INFO) as WeaponModelId[]) all.add(buildWeapon(id));
+            vm.scene.add(all);
+            renderer.compile(vm.scene, vm.camera);
+            vm.scene.remove(all);
+          }
           vm.resize(camera.aspect);
         }
         stats.kills = me.kills;
@@ -343,6 +405,9 @@ net.on((msg) => {
           if (buyMenu.open) buyMenu.render(buyState());
         }
         // Server reconciliation: adopt authoritative state, then replay unacknowledged inputs.
+        const beforeX = self.x;
+        const beforeY = self.y;
+        const beforeZ = self.z;
         lastServerSelf = { x: me.x, y: me.y, z: me.z, ack: me.ack, pending: 0 };
         self.x = me.x;
         self.y = me.y;
@@ -355,6 +420,19 @@ net.on((msg) => {
         if (you) ws = structuredClone(you.weapons);
         pending = pending.filter((c) => c.seq > me.ack);
         if (alive) for (const c of pending) simulate(c, null);
+        const err = Math.hypot(beforeX - self.x, beforeY - self.y, beforeZ - self.z);
+        netStats.snaps++;
+        if (err > 0.01) {
+          netStats.corrections++;
+          netStats.maxError = Math.max(netStats.maxError, err);
+        }
+        // small corrections glide away over ~0.1 s instead of jerking the camera; big ones (respawn,
+        // teleport) are applied at once
+        if (err < 1.5) {
+          smoothErr.x += beforeX - self.x;
+          smoothErr.y += beforeY - self.y;
+          smoothErr.z += beforeZ - self.z;
+        } else smoothErr.set(0, 0, 0);
         if (ws && vm) vm.setWeapon(modelFor(currentHeld(ws).id));
         if (!yawInitialised || (frozen && game?.phase === 'buy' && game.time > 14.8)) {
           // face the right way at the start (and at every round start)
@@ -764,6 +842,7 @@ let last = performance.now();
 let inputAcc = 0;
 
 function frame(now: number): void {
+  renderer.info.reset();
   const rawDt = (now - last) / 1000;
   const dt = Math.min(rawDt, 0.1);
   last = now;
@@ -857,7 +936,8 @@ function frame(now: number): void {
     camera.position.set(p.x, p.y + eyeHeight(spectating.crouch), p.z);
     camera.rotation.set(spectating.pitch, spectating.group.rotation.y, 0);
   } else {
-    camera.position.set(self.x, self.y + eye, self.z);
+    smoothErr.multiplyScalar(Math.exp(-dt * 15));
+    camera.position.set(self.x + smoothErr.x, self.y + eye + smoothErr.y, self.z + smoothErr.z);
     // view punch: the view follows the gun's recoil, so the crosshair always shows where the bullets go
     updatePunch(dt);
     camera.rotation.set(input.pitch + punch.pitch, input.yaw - punch.yaw, roll);
@@ -881,7 +961,7 @@ function frame(now: number): void {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    input.sensScale = scoped ? fov / baseFov : 1;
+    input.sensScale = scoped ? (fov / baseFov) * settings().zoomSens : 1;
     hud.setScope(scoped);
     const mode =
       def.kind === 'melee' || def.kind === 'grenade'
@@ -942,7 +1022,8 @@ function frame(now: number): void {
     renderer.clearDepth();
     renderer.render(vm.scene, vm.camera);
   }
-  pingEl.textContent = String(net.ping);
+  const pingText = String(net.ping);
+  if (pingEl.textContent !== pingText) pingEl.textContent = pingText; // DOM writes only on change
   if (perf.tick(rawDt, settings().autoRes && !document.hidden)) {
     const show = settings().showFps;
     fpsEl.classList.toggle('hidden', !show);
@@ -982,6 +1063,38 @@ window.__yazwar = {
   get room() {
     return roomCode;
   },
+  /** Renderer cost of the last frame (draw calls etc.), for performance checks. */
+  gfx: () => ({
+    calls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    geometries: renderer.info.memory.geometries,
+    textures: renderer.info.memory.textures,
+    programs: renderer.info.programs?.length ?? 0,
+    programNames: (renderer.info.programs ?? []).map((p) =>
+      (p as unknown as { cacheKey: string }).cacheKey.split(',').slice(0, 3).join(','),
+    ),
+    pixelRatio: renderer.getPixelRatio(),
+    breakdown: (() => {
+      const out: Record<string, { meshes: number; tris: number }> = {};
+      for (const c of scene.children) {
+        let meshes = 0;
+        let tris = 0;
+        c.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || !m.visible) return;
+          meshes++;
+          const g = m.geometry;
+          const n = g.index ? g.index.count : (g.getAttribute('position')?.count ?? 0);
+          tris +=
+            ((m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1) * (n / 3);
+        });
+        const k = c.name || c.type;
+        out[k] = { meshes: (out[k]?.meshes ?? 0) + meshes, tris: Math.round((out[k]?.tris ?? 0) + tris) };
+      }
+      return out;
+    })(),
+  }),
+  net: () => ({ ...netStats, ping: net.ping, pending: pending.length }),
   remoteIds: () => remotes.ids(),
   remotePositions: () => remotes.positions(),
   self: () => ({ x: self.x, y: self.y, z: self.z }),
