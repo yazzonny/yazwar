@@ -110,7 +110,8 @@ const EN = {
   cant_buy: "Can't buy now",
   chat_team: '(team)',
   chat_all: '(all)',
-  chat_hint: 'Enter team · Y all',
+  chat_hint: 'Enter all · U team',
+  invited_to: 'You were invited to room',
   sensitivity: 'Mouse sensitivity',
   sens_note: 'Same scale as CS: type the number you use there (most players use 1–3 at 800 DPI).',
   zoom_sens: 'Scoped sensitivity',
@@ -158,12 +159,12 @@ const EN = {
   act_score: 'Scoreboard',
   act_last: 'Last weapon',
   act_chat: 'Team chat',
-  act_chat_all: 'All chat',
+  act_chat_all: 'Chat to everyone',
   how_text: `<b>Goal:</b> Saqr plant <b>the Core</b> at site A or B; Aqrab stop them or defuse it.
 <br><b>Round:</b> 15 s buy time (frozen) → 105 s fight → after a plant, 40 s until it explodes. Defusing takes 10 s (5 s with a kit). First to 8 round wins takes the match; teams swap after round 7.
 <br><b>Hits:</b> a bullet in the head kills instantly with any gun (even through a helmet). Chest and arms ×1, stomach ×1.25, legs ×0.75. Recoil kicks your view so the crosshair always shows where shots go — pull the mouse down to control a spray.
 <br><b>Money:</b> start with $800. Win $3250, lose $1400 (+$500 per loss in a row). Every kill pays.
-<br><b>Keys:</b> WASD move · Space jump · Ctrl crouch · Shift walk · Left mouse fire · Right mouse scope/burst · R reload · 1-4 weapons · Q last · B buy · E plant/defuse · G drop · Tab scores · Enter chat`,
+<br><b>Keys:</b> WASD move · Space jump · Ctrl crouch · Shift walk · Left mouse fire · Right mouse scope/burst · R reload · 1-4 weapons · Q last · B buy · E plant/defuse · G drop · Tab scores · Enter chat to everyone · U team chat`,
 };
 
 export type TKey = keyof typeof EN;

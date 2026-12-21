@@ -23,7 +23,7 @@ const room = await a.evaluate(() => window.__yazwar.room);
 console.log('Tab A created room', room, 'on map', await a.evaluate(() => window.__yazwar.map));
 
 const b = await open();
-await b.goto(`${base}/?q=low&room=${room}`);
+await b.goto(`${base}/?q=low&go&room=${room}`);
 await b.waitForFunction(() => window.__yazwar?.room, null, { timeout: 15000 });
 console.log('Tab B joined room', await b.evaluate(() => window.__yazwar.room));
 

@@ -121,6 +121,14 @@ export function showMenu(prefill?: Partial<JoinOptions>): Promise<JoinOptions> {
       }
 
       if (view === 'join') {
+        let nameInput: HTMLInputElement | null = null;
+        if (prefill?.room) {
+          // invited by link: name first (pre-selected so typing replaces it), code already filled in
+          card.appendChild(el('div', 'menu-label', `${t('invited_to')} ${prefill.room}`));
+          const nr = nameRow();
+          card.appendChild(nr);
+          nameInput = nr.querySelector('input');
+        }
         const code = el('input', 'menu-input code');
         code.placeholder = t('room_code');
         code.maxLength = 5;
@@ -138,10 +146,20 @@ export function showMenu(prefill?: Partial<JoinOptions>): Promise<JoinOptions> {
           }
           done({ room: code.value, password: pw.value.trim() || undefined });
         };
-        code.onkeydown = (e) => e.key === 'Enter' && go();
-        pw.onkeydown = (e) => e.key === 'Enter' && go();
+        // NB: a keydown handler that returns false cancels the key, so never `e.key === 'Enter' && go()`
+        const enterJoins = (e: KeyboardEvent): void => {
+          if (e.key === 'Enter') go();
+        };
+        code.addEventListener('keydown', enterJoins);
+        pw.addEventListener('keydown', enterJoins);
+        nameInput?.addEventListener('keydown', enterJoins);
         card.appendChild(actions(() => render('main'), t('join'), go));
-        setTimeout(() => code.focus(), 0);
+        setTimeout(() => {
+          if (nameInput) {
+            nameInput.focus();
+            nameInput.select();
+          } else code.focus();
+        }, 0);
       }
 
       if (view === 'settings') {

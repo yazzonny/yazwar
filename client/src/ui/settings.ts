@@ -32,8 +32,8 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   buy: 'KeyB',
   score: 'Tab',
   last: 'KeyQ',
-  chat: 'Enter',
-  chat_all: 'KeyY',
+  chat: 'KeyU',
+  chat_all: 'Enter',
 };
 
 export interface Settings {
@@ -47,7 +47,7 @@ export interface Settings {
   invertY: boolean;
   /** Raw mouse input (no OS pointer acceleration) where the browser supports it. */
   rawInput: boolean;
-  /** Settings format version (2 = CS-scale sensitivity). */
+  /** Settings format version (2 = CS-scale sensitivity, 3 = Enter chats to everyone). */
   v?: number;
   /** Horizontal field of view in degrees (70-110). */
   fov: number;
@@ -116,7 +116,12 @@ export function settings(): Settings {
         const old = typeof s.sens === 'number' ? s.sens : 1;
         current.sens = old === 1 ? d.sens : Math.round(((old * 0.0022) / SENS_UNIT) * 100) / 100;
       }
-      current.v = 2;
+      if ((s.v ?? 1) < 3 && current.keys.chat === 'Enter' && current.keys.chat_all === 'KeyY') {
+        // old default had Enter = team only, so messages to the other team never arrived
+        current.keys.chat = 'KeyU';
+        current.keys.chat_all = 'Enter';
+      }
+      current.v = 3;
       current.sens = Math.min(10, Math.max(0.05, Number(current.sens) || d.sens));
     }
   } catch {

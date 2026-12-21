@@ -26,7 +26,7 @@ await a.goto(`${base}/?q=low&map=${mapId}`);
 await a.waitForFunction(() => window.__yazwar?.team, null, { timeout: 20000 });
 const room = await a.evaluate(() => window.__yazwar.room);
 const b = await open();
-await b.goto(`${base}/?q=low&room=${room}`);
+await b.goto(`${base}/?q=low&go&room=${room}`);
 await b.waitForFunction(() => window.__yazwar?.team, null, { timeout: 20000 });
 const [ta, tb] = [await a.evaluate(() => window.__yazwar.team), await b.evaluate(() => window.__yazwar.team)];
 console.log('A', ta, 'B', tb, 'room', room);
